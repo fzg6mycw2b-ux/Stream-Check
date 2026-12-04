@@ -95,24 +95,24 @@
       <div class="rounded-2xl border border-slate-800 bg-surface-900 p-4">
         <div class="mb-3 flex items-center gap-2">
           <i data-lucide="shield" class="h-4 w-4 text-amber-400"></i>
-          <h2 class="text-sm font-semibold text-white">1. Select Team (NBA / NFL Only)</h2>
+          <h2 class="text-sm font-semibold text-white">1. Select Team (Defaults)</h2>
         </div>
 
         <!-- Pinned Favorites -->
-        <div class="mb-3 flex flex-wrap gap-2" id="quickTeamBar"></div>
+        <div class="mb-3 flex flex-col gap-2" id="quickTeamBar"></div>
 
         <!-- Select Other Teams -->
         <div class="border-t border-slate-800/80 pt-3">
-          <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Select Other Teams</p>
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <div class="inline-flex shrink-0 rounded-lg border border-slate-800 bg-surface-950 p-0.5 text-xs" role="tablist">
-              <button type="button" data-league="NFL" class="league-tab rounded-md px-3 py-1.5 font-medium transition">NFL</button>
-              <button type="button" data-league="NBA" class="league-tab rounded-md px-3 py-1.5 font-medium transition">NBA</button>
+          <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Select Other Teams</p>
+          <div class="space-y-2">
+            <div class="grid grid-cols-2 gap-2" role="tablist">
+              <button type="button" data-league="NFL" class="league-tab w-full rounded-lg border px-3 py-2 text-center text-xs font-semibold transition">NFL</button>
+              <button type="button" data-league="NBA" class="league-tab w-full rounded-lg border px-3 py-2 text-center text-xs font-semibold transition">NBA</button>
             </div>
             <select
               id="teamSelect"
               aria-label="Select another NFL or NBA team"
-              class="flex-1 rounded-lg border border-slate-700/80 bg-surface-800 px-3 py-1.5 text-xs font-medium text-white focus:border-amber-500 focus:outline-none"
+              class="w-full rounded-lg border border-slate-700/80 bg-surface-800 px-3 py-2 text-xs font-medium text-white focus:border-amber-500 focus:outline-none"
             ></select>
           </div>
         </div>
@@ -786,8 +786,9 @@
 
     const state = {
       marketId: 'la',
-      leagueFilter: 'NFL',
-      selectedTeamId: 'MY_TEAMS', // 'MY_TEAMS' shows Bengals + Lakers, or specific teamId
+      leagueFilter: null, // Nothing defaulted in Select Other Teams
+      selectedTeamId: 'LAL', // Default to Los Angeles Lakers
+      otherSelectedTeamId: null, // Only set when picked from the Select Other Teams dropdown
       activeProviders: new Set(PRESETS.cordcutter),
       onlyConflicts: false
     };
@@ -797,8 +798,14 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.marketId && MARKETS[parsed.marketId]) state.marketId = parsed.marketId;
-        if (parsed.leagueFilter === 'NFL' || parsed.leagueFilter === 'NBA') state.leagueFilter = parsed.leagueFilter;
-        if (parsed.selectedTeamId) state.selectedTeamId = parsed.selectedTeamId;
+        if (parsed.selectedTeamId && parsed.selectedTeamId !== 'MY_TEAMS' && TEAM_MAP[parsed.selectedTeamId]) state.selectedTeamId = parsed.selectedTeamId;
+        if ((parsed.leagueFilter === 'NFL' || parsed.leagueFilter === 'NBA') && state.selectedTeamId !== 'LAL' && state.selectedTeamId !== 'CIN') {
+          state.leagueFilter = parsed.leagueFilter;
+          state.otherSelectedTeamId = parsed.otherSelectedTeamId || state.selectedTeamId;
+        } else {
+          state.leagueFilter = null;
+          state.otherSelectedTeamId = null;
+        }
         if (Array.isArray(parsed.activeProviders)) state.activeProviders = new Set(parsed.activeProviders);
         if (typeof parsed.onlyConflicts === 'boolean') state.onlyConflicts = parsed.onlyConflicts;
       }
@@ -810,6 +817,7 @@
           marketId: state.marketId,
           leagueFilter: state.leagueFilter,
           selectedTeamId: state.selectedTeamId,
+          otherSelectedTeamId: state.otherSelectedTeamId,
           activeProviders: [...state.activeProviders],
           onlyConflicts: state.onlyConflicts
         }));
@@ -1206,9 +1214,8 @@
     function renderTeams() {
       const quickBar = document.getElementById('quickTeamBar');
       const quickItems = [
-        { id: 'MY_TEAMS', label: 'Bengals + Lakers (My Teams)', badge: 'BOTH' },
-        { id: 'CIN', label: 'Cincinnati Bengals', badge: 'NFL' },
-        { id: 'LAL', label: 'Los Angeles Lakers', badge: 'NBA' }
+        { id: 'LAL', label: 'Los Angeles Lakers', badge: 'NBA' },
+        { id: 'CIN', label: 'Cincinnati Bengals', badge: 'NFL' }
       ];
       quickBar.innerHTML = quickItems.map(item => {
         const active = state.selectedTeamId === item.id;
@@ -1216,7 +1223,7 @@
           <button
             type="button"
             data-quick-team="${item.id}"
-            class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+            class="flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
               active
                 ? 'border-amber-500 bg-amber-500/15 text-amber-300 shadow-sm shadow-amber-500/10'
                 : 'border-slate-700/80 bg-surface-800 text-slate-300 hover:border-slate-600 hover:text-white'
@@ -1230,21 +1237,31 @@
 
       document.querySelectorAll('.league-tab').forEach(btn => {
         const isCurrent = btn.dataset.league === state.leagueFilter;
-        btn.className = `league-tab rounded-md px-2.5 py-1.5 font-medium transition ${
-          isCurrent ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-white'
+        btn.className = `league-tab w-full rounded-lg border px-3 py-2 text-center text-xs font-semibold transition ${
+          isCurrent
+            ? 'border-amber-500 bg-amber-500/15 text-amber-300 shadow-sm shadow-amber-500/10'
+            : 'border-slate-700/80 bg-surface-800 text-slate-300 hover:border-slate-600 hover:text-white'
         }`;
       });
 
       const teamSelect = document.getElementById('teamSelect');
-      const filteredTeams = ALL_TEAMS.filter(t => t.league === state.leagueFilter)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      if (!state.leagueFilter) {
+        teamSelect.disabled = true;
+        teamSelect.classList.add('opacity-60', 'cursor-not-allowed');
+        teamSelect.innerHTML = '<option value="" selected disabled>Select team...</option>';
+      } else {
+        teamSelect.disabled = false;
+        teamSelect.classList.remove('opacity-60', 'cursor-not-allowed');
+        const filteredTeams = ALL_TEAMS.filter(t => t.league === state.leagueFilter)
+          .sort((a, b) => a.name.localeCompare(b.name));
 
-      const isTeamInCurrentLeague = filteredTeams.some(t => t.id === state.selectedTeamId);
-      let optionsHtml = `<option value="" ${!isTeamInCurrentLeague ? 'selected' : ''} disabled>Choose any ${state.leagueFilter} team...</option>`;
-      optionsHtml += filteredTeams
-        .map(t => `<option value="${t.id}" ${state.selectedTeamId === t.id ? 'selected' : ''}>${t.name}</option>`)
-        .join('');
-      teamSelect.innerHTML = optionsHtml;
+        const isTeamInCurrentLeague = filteredTeams.some(t => t.id === state.otherSelectedTeamId);
+        let optionsHtml = `<option value="" ${!isTeamInCurrentLeague ? 'selected' : ''} disabled>Select ${state.leagueFilter} team...</option>`;
+        optionsHtml += filteredTeams
+          .map(t => `<option value="${t.id}" ${state.otherSelectedTeamId === t.id ? 'selected' : ''}>${t.name}</option>`)
+          .join('');
+        teamSelect.innerHTML = optionsHtml;
+      }
     }
 
     function renderProviders() {
@@ -1469,8 +1486,8 @@
       const btn = e.target.closest('[data-quick-team]');
       if (!btn) return;
       state.selectedTeamId = btn.dataset.quickTeam;
-      if (state.selectedTeamId === 'CIN') state.leagueFilter = 'NFL';
-      if (state.selectedTeamId === 'LAL') state.leagueFilter = 'NBA';
+      state.leagueFilter = null;
+      state.otherSelectedTeamId = null;
       saveState();
       renderAll();
     });
@@ -1478,6 +1495,7 @@
     document.querySelectorAll('.league-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         state.leagueFilter = btn.dataset.league;
+        state.otherSelectedTeamId = null;
         saveState();
         renderTeams();
       });
@@ -1486,6 +1504,7 @@
     document.getElementById('teamSelect').addEventListener('change', e => {
       if (!e.target.value) return;
       state.selectedTeamId = e.target.value;
+      state.otherSelectedTeamId = e.target.value;
       saveState();
       renderAll();
     });
