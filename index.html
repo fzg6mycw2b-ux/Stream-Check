@@ -165,11 +165,9 @@
           <h2 id="scheduleHeading" class="text-base font-bold text-white"></h2>
           <p id="scheduleSubheading" class="text-xs text-slate-400"></p>
         </div>
-        <div class="flex items-center gap-2 text-xs">
-          <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-surface-900 px-2.5 py-1.5 text-slate-300">
-            <input id="onlyConflictsToggle" type="checkbox" class="accent-amber-500" />
-            <span>Show only conflicts / Buff</span>
-          </label>
+        <div class="inline-flex rounded-lg border border-slate-800 bg-surface-900 p-0.5 text-xs" role="tablist" aria-label="Game view mode">
+          <button type="button" data-view-mode="swipe" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Swipe</button>
+          <button type="button" data-view-mode="list" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Full List</button>
         </div>
       </div>
 
@@ -790,7 +788,8 @@
       selectedTeamId: 'LAL', // Default to Los Angeles Lakers
       otherSelectedTeamId: null, // Only set when picked from the Select Other Teams dropdown
       activeProviders: new Set(PRESETS.cordcutter),
-      onlyConflicts: false
+      viewMode: 'swipe', // 'swipe' | 'list'
+      currentSlideIndex: 0
     };
 
     try {
@@ -805,9 +804,10 @@
         } else {
           state.leagueFilter = null;
           state.otherSelectedTeamId = null;
+      state.currentSlideIndex = 0;
         }
         if (Array.isArray(parsed.activeProviders)) state.activeProviders = new Set(parsed.activeProviders);
-        if (typeof parsed.onlyConflicts === 'boolean') state.onlyConflicts = parsed.onlyConflicts;
+        if (parsed.viewMode === 'swipe' || parsed.viewMode === 'list') state.viewMode = parsed.viewMode;
       }
     } catch (_) {}
 
@@ -819,7 +819,7 @@
           selectedTeamId: state.selectedTeamId,
           otherSelectedTeamId: state.otherSelectedTeamId,
           activeProviders: [...state.activeProviders],
-          onlyConflicts: state.onlyConflicts
+          viewMode: state.viewMode
         }));
       } catch (_) {}
     }
@@ -1345,21 +1345,26 @@
       document.getElementById('scheduleSubheading').textContent =
         `Checking actual local feeds in ${market.name} across ${state.activeProviders.size} selected provider${state.activeProviders.size === 1 ? '' : 's'}.`;
 
-      const visible = state.onlyConflicts
-        ? evaluated.filter(x => x.res.isBuff || x.res.rightsTraps.length > 0)
-        : evaluated;
+      const visible = evaluated;
 
       const container = document.getElementById('gamesContainer');
       if (visible.length === 0) {
         container.innerHTML = `
           <div class="rounded-2xl border border-slate-800 bg-surface-900 p-6 text-center text-sm text-slate-400">
-            No games match the current filter. Uncheck "Show only conflicts / Buff" to view all games.
+            No upcoming games found for this selection.
           </div>
         `;
         return;
       }
 
-      container.innerHTML = visible.map(({ game, res }) => {
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        const active = btn.dataset.viewMode === state.viewMode;
+        btn.className = `view-mode-btn rounded-md px-2.5 py-1 font-medium transition ${
+          active ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-white'
+        }`;
+      });
+
+      const buildCardHtml = ({ game, res }) => {
         const away = TEAM_MAP[game.away];
         const home = TEAM_MAP[game.home];
         const timeStr = formatGameTime(game.utc, market);
@@ -1367,7 +1372,6 @@
           ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
           : 'bg-orange-500/15 text-orange-300 border-orange-500/30';
 
-        // Verdict Block
         let verdictHtml = '';
         if (res.isBuff) {
           verdictHtml = `
@@ -1401,7 +1405,6 @@
           `;
         }
 
-        // Rights Conflict / Trap Warning Block
         let trapsHtml = '';
         if (res.rightsTraps.length > 0) {
           trapsHtml = `
@@ -1438,7 +1441,217 @@
             </div>
           </article>
         `;
-      }).join('');
+      };
+
+      const buildSlideInnerHtml = ({ game, res }) => {
+        const away = TEAM_MAP[game.away];
+        const home = TEAM_MAP[game.home];
+        const timeStr = formatGameTime(game.utc, market);
+        const leaguePill = game.league === 'NFL'
+          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+          : 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+
+        let verdictHtml = '';
+        if (res.isBuff) {
+          verdictHtml = `
+            <div class="rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-950/70 to-amber-950/40 p-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">No Matching Official Broadcast</p>
+                  <p class="mt-0.5 text-sm font-bold text-white">
+                    The way you’ll need to watch is: <span class="ml-1 inline-block rounded-md bg-rose-500 px-2 py-0.5 text-xs font-extrabold tracking-wide text-white">Watch on Buff</span>
+                  </p>
+                </div>
+              </div>
+              ${res.missingUnlocks.length > 0 ? `<p class="mt-2 text-xs text-slate-300"><span class="font-semibold text-slate-200">To watch officially instead:</span> You'd need ${res.missingUnlocks.join(' or ')}.</p>` : ''}
+            </div>
+          `;
+        } else {
+          const altHtml = res.alternates.length > 0
+            ? `<p class="mt-1.5 text-xs text-slate-400"><span class="font-medium text-slate-300">Also works on your setup:</span> ${res.alternates.map(a => `${a.provider.name} (${a.channelLabel})`).join(' · ')}</p>`
+            : '';
+          verdictHtml = `
+            <div class="rounded-xl border border-emerald-500/35 bg-emerald-950/25 p-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Ideal Way to Watch</p>
+                  <p class="mt-0.5 text-sm font-bold text-white">${res.ideal.provider.name} <span class="font-medium text-emerald-300">— ${res.ideal.channelLabel}</span></p>
+                </div>
+                <span class="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">${res.ideal.qualityNote}</span>
+              </div>
+              ${altHtml}
+            </div>
+          `;
+        }
+
+        let trapsHtml = '';
+        if (res.rightsTraps.length > 0) {
+          trapsHtml = `
+            <div class="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-xs">
+              <p class="mb-1 flex items-center gap-1.5 font-semibold text-amber-300">
+                <i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i>
+                <span>Rights-Holder Conflict (Owned Service Won't Show This Game)</span>
+              </p>
+              <ul class="space-y-1 text-amber-100/90">
+                ${res.rightsTraps.map(t => `<li><span class="font-semibold">${t.provider.name}:</span> ${t.reason}</li>`).join('')}
+              </ul>
+            </div>
+          `;
+        }
+
+        const contextNote = game.competingWindowNote
+          ? `<p class="text-xs text-slate-400"><span class="font-medium text-slate-300">Broadcast Mechanic:</span> ${game.competingWindowNote}</p>`
+          : '';
+
+        return `
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-md border px-2 py-0.5 text-[11px] font-bold ${leaguePill}">${game.league}</span>
+              <h3 class="text-sm font-bold text-white sm:text-base">${away.name} @ ${home.name}</h3>
+              <span class="text-xs text-slate-400">· ${game.label}</span>
+            </div>
+            <span class="text-xs font-medium text-slate-300">${timeStr}</span>
+          </div>
+          <div class="space-y-2.5">
+            ${verdictHtml}
+            ${trapsHtml}
+            ${contextNote}
+          </div>
+        `;
+      };
+
+      if (state.viewMode === 'list') {
+        container.innerHTML = visible.map(buildCardHtml).join('');
+      } else {
+        if (state.currentSlideIndex >= visible.length) state.currentSlideIndex = 0;
+        if (state.currentSlideIndex < 0) state.currentSlideIndex = 0;
+
+        const slidesHtml = visible.map(item => `
+          <div class="w-full shrink-0 p-4">
+            ${buildSlideInnerHtml(item)}
+          </div>
+        `).join('');
+
+        container.innerHTML = `
+          <div id="swipeUnifiedCard" class="overflow-hidden rounded-2xl border border-slate-800 bg-surface-900 select-none">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-surface-950/40 px-3.5 py-2.5">
+              <button
+                type="button"
+                id="prevGameBtn"
+                class="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-surface-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <i data-lucide="chevron-left" class="h-3.5 w-3.5"></i>
+                <span>Prev</span>
+              </button>
+              <div class="flex flex-col items-center gap-1">
+                <span id="swipeCounterLabel" class="text-[11px] font-semibold text-slate-300"></span>
+                <div id="swipeDotsBar" class="flex flex-wrap items-center justify-center gap-1.5"></div>
+              </div>
+              <button
+                type="button"
+                id="nextGameBtn"
+                class="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-surface-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>Next</span>
+                <i data-lucide="chevron-right" class="h-3.5 w-3.5"></i>
+              </button>
+            </div>
+            <div id="swipeViewport" class="overflow-hidden touch-pan-y">
+              <div id="swipeTrack" class="flex transition-transform duration-300 ease-out will-change-transform">
+                ${slidesHtml}
+              </div>
+            </div>
+          </div>
+        `;
+
+        const track = document.getElementById('swipeTrack');
+        const viewport = document.getElementById('swipeViewport');
+        const prevBtn = document.getElementById('prevGameBtn');
+        const nextBtn = document.getElementById('nextGameBtn');
+        const counterLabel = document.getElementById('swipeCounterLabel');
+        const dotsBar = document.getElementById('swipeDotsBar');
+
+        function updateSwipeUI(animate = true) {
+          const idx = state.currentSlideIndex;
+          track.style.transition = animate ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+          track.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
+          prevBtn.disabled = idx === 0;
+          nextBtn.disabled = idx === visible.length - 1;
+          counterLabel.innerHTML = `Game ${idx + 1} of ${visible.length} <span class="text-slate-500">· Swipe</span>`;
+          dotsBar.innerHTML = visible.map((item, i) => {
+            const isCur = i === idx;
+            const dotColor = isCur
+              ? 'w-5 bg-amber-400'
+              : (item.res.isBuff ? 'w-2 bg-rose-500/50 hover:bg-rose-400' : 'w-2 bg-emerald-500/50 hover:bg-emerald-400');
+            return `<button type="button" data-slide-dot="${i}" aria-label="Go to game ${i + 1}" class="h-2 rounded-full transition-all ${dotColor}"></button>`;
+          }).join('');
+
+          dotsBar.querySelectorAll('[data-slide-dot]').forEach(dot => {
+            dot.addEventListener('click', () => {
+              state.currentSlideIndex = Number(dot.dataset.slideDot);
+              updateSwipeUI(true);
+            });
+          });
+        }
+
+        updateSwipeUI(false);
+
+        prevBtn.addEventListener('click', () => {
+          if (state.currentSlideIndex > 0) {
+            state.currentSlideIndex--;
+            updateSwipeUI(true);
+          }
+        });
+        nextBtn.addEventListener('click', () => {
+          if (state.currentSlideIndex < visible.length - 1) {
+            state.currentSlideIndex++;
+            updateSwipeUI(true);
+          }
+        });
+
+        // Interactive touch drag + snap swipe
+        let startX = 0;
+        let startY = 0;
+        let dragging = false;
+        let lockedAxis = null; // 'x' | 'y' | null
+
+        viewport.addEventListener('touchstart', e => {
+          if (e.touches.length !== 1) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          dragging = true;
+          lockedAxis = null;
+          track.style.transition = 'none';
+        }, { passive: true });
+
+        viewport.addEventListener('touchmove', e => {
+          if (!dragging || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (!lockedAxis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+            lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+          }
+          if (lockedAxis === 'x') {
+            const atStart = state.currentSlideIndex === 0 && dx > 0;
+            const atEnd = state.currentSlideIndex === visible.length - 1 && dx < 0;
+            const dampedDx = (atStart || atEnd) ? dx * 0.28 : dx;
+            const basePct = -state.currentSlideIndex * 100;
+            track.style.transform = `translate3d(calc(${basePct}% + ${dampedDx}px), 0, 0)`;
+          }
+        }, { passive: true });
+
+        viewport.addEventListener('touchend', e => {
+          if (!dragging) return;
+          dragging = false;
+          const endX = e.changedTouches[0]?.clientX ?? startX;
+          const dx = endX - startX;
+          if (lockedAxis === 'x' && Math.abs(dx) > 45) {
+            if (dx < 0 && state.currentSlideIndex < visible.length - 1) state.currentSlideIndex++;
+            else if (dx > 0 && state.currentSlideIndex > 0) state.currentSlideIndex--;
+          }
+          updateSwipeUI(true);
+        }, { passive: true });
+      }
 
       if (window.lucide) lucide.createIcons();
     }
@@ -1505,6 +1718,7 @@
       if (!e.target.value) return;
       state.selectedTeamId = e.target.value;
       state.otherSelectedTeamId = e.target.value;
+      state.currentSlideIndex = 0;
       saveState();
       renderAll();
     });
@@ -1527,12 +1741,14 @@
       renderAll();
     });
 
-    const conflictsEl = document.getElementById('onlyConflictsToggle');
-    conflictsEl.checked = state.onlyConflicts;
-    conflictsEl.addEventListener('change', e => {
-      state.onlyConflicts = e.target.checked;
-      saveState();
-      renderGames();
+
+
+    document.querySelectorAll('.view-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.viewMode = btn.dataset.viewMode;
+        saveState();
+        renderGames();
+      });
     });
 
     // Initial render
