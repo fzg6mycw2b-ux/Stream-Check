@@ -83,6 +83,16 @@
           aria-label="TV Market"
           class="rounded-lg border border-slate-700/80 bg-surface-800 px-3 py-1.5 text-xs font-medium text-white focus:border-amber-500 focus:outline-none"
         ></select>
+        <button
+          type="button"
+          id="syncNowBtn"
+          aria-label="Refresh schedules"
+          title="Refresh live schedules from ESPN"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-surface-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-500/60 hover:text-amber-300 disabled:opacity-50"
+        >
+          <i id="syncNowIcon" data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
       </div>
     </div>
   </header>
@@ -162,12 +172,34 @@
     <section class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="scheduleHeading" class="text-base font-bold text-white"></h2>
-          <p id="scheduleSubheading" class="text-xs text-slate-400"></p>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="scheduleHeading" class="text-base font-bold text-white"></h2>
+            <span id="syncStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-surface-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+              <span>Checking...</span>
+            </span>
+          </div>
+          <p id="scheduleSubheading" class="mt-0.5 text-xs text-slate-400"></p>
         </div>
-        <div class="inline-flex rounded-lg border border-slate-800 bg-surface-900 p-0.5 text-xs" role="tablist" aria-label="Game view mode">
-          <button type="button" data-view-mode="swipe" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Swipe</button>
-          <button type="button" data-view-mode="list" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Full List</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-lg border border-slate-800 bg-surface-900 p-0.5 text-xs" role="tablist" aria-label="Game view mode">
+            <button type="button" data-view-mode="swipe" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Swipe</button>
+            <button type="button" data-view-mode="list" class="view-mode-btn rounded-md px-2.5 py-1 font-medium transition">Full List</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Schedule Update Alert Banner -->
+      <div id="scheduleUpdateBanner" class="hidden rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-2">
+            <i data-lucide="bell-ring" class="mt-0.5 h-4 w-4 shrink-0 text-amber-400"></i>
+            <div>
+              <p class="font-semibold text-amber-200" id="scheduleUpdateTitle">Schedule Update Detected</p>
+              <ul id="scheduleUpdateList" class="mt-1 list-disc space-y-0.5 pl-4 text-amber-100/90"></ul>
+            </div>
+          </div>
+          <button type="button" id="dismissUpdateBannerBtn" class="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20">Dismiss</button>
         </div>
       </div>
 
@@ -394,383 +426,7 @@
     const ALL_TEAMS = [...NFL_TEAMS, ...NBA_TEAMS];
     const TEAM_MAP = Object.fromEntries(ALL_TEAMS.map(t => [t.id, t]));
 
-    // Grounded December 2026 schedule (UTC ISO strings for accurate timezone formatting)
-    const GAMES = [
-      // --- CINCINNATI BENGALS (NFL) ---
-      {
-        id: 'nfl-w13-cin-cle',
-        league: 'NFL',
-        away: 'CIN',
-        home: 'CLE',
-        label: 'Week 13',
-        utc: '2026-12-06T18:00:00Z', // 10:00 AM PT / 1:00 PM ET
-        windowType: 'REGIONAL_CBS',
-        rightsNetwork: 'CBS',
-        competingWindowNote: 'CBS holds 4 simultaneous 1:00 PM ET games (CIN@CLE, LAC@TB, DET@ATL, WAS@TEN). Each local CBS affiliate picks ONE.',
-        airedInMarkets: ['cincinnati'],
-        overriddenByInMarket: {
-          la: 'KCBS-2 Los Angeles is airing Chargers @ Buccaneers in this slot',
-          new_york: 'WCBS-2 New York is airing Chargers @ Buccaneers in this slot',
-          chicago: 'WBBM-2 Chicago is airing Lions @ Falcons (regional) / Chargers @ Bucs',
-          dallas: 'KTVT-11 Dallas is airing Commanders @ Titans',
-          boston: 'WBZ-4 Boston is airing Chargers @ Buccaneers',
-          miami: 'WFOR-4 Miami is airing Chargers @ Buccaneers',
-          denver: 'KCNC-4 Denver is airing Chargers @ Buccaneers',
-          san_francisco: 'KPIX-5 Bay Area is airing Chargers @ Buccaneers'
-        }
-      },
-      {
-        id: 'nfl-w14-kc-cin',
-        league: 'NFL',
-        away: 'KC',
-        home: 'CIN',
-        label: 'Week 14',
-        utc: '2026-12-13T21:25:00Z', // 1:25 PM PT / 4:25 PM ET
-        windowType: 'REGIONAL_FOX',
-        rightsNetwork: 'FOX',
-        competingWindowNote: 'FOX featured 4:25 PM ET late-afternoon window — widely distributed nationally, though Rams @ 49ers shares the FOX late window on the West Coast.',
-        airedInMarkets: ['cincinnati', 'dallas', 'chicago', 'boston', 'miami', 'denver', 'new_york'],
-        overriddenByInMarket: {
-          la: 'KTTV-11 Los Angeles is airing Rams @ 49ers in the 1:25 PM PT FOX window',
-          san_francisco: 'KTVU-2 Bay Area is airing Rams @ 49ers in the 1:25 PM PT FOX window'
-        }
-      },
-      {
-        id: 'nfl-w15-cin-car',
-        league: 'NFL',
-        away: 'CIN',
-        home: 'CAR',
-        label: 'Week 15',
-        utc: '2026-12-20T18:00:00Z', // 10:00 AM PT / 1:00 PM ET
-        windowType: 'REGIONAL_FOX',
-        rightsNetwork: 'FOX',
-        competingWindowNote: 'FOX 1:00 PM ET regional window. Local FOX affiliates prioritize regional NFC matchups.',
-        airedInMarkets: ['cincinnati'],
-        overriddenByInMarket: {
-          la: 'KTTV-11 Los Angeles is airing an NFC regional matchup instead of Bengals @ Panthers',
-          new_york: 'WNYW-5 New York is airing an NFC East matchup',
-          chicago: 'WFLD-32 Chicago is airing Bears regional coverage',
-          dallas: 'KDFW-4 Dallas is airing NFC regional coverage',
-          boston: 'WFXT-25 Boston is airing regional coverage',
-          miami: 'WSVN-7 Miami is airing NFC regional coverage',
-          denver: 'KDVR-31 Denver is airing NFC regional coverage',
-          san_francisco: 'KTVU-2 Bay Area is airing NFC West regional coverage'
-        }
-      },
-      {
-        id: 'nfl-w17-bal-cin',
-        league: 'NFL',
-        away: 'BAL',
-        home: 'CIN',
-        label: 'Week 17 · New Year\'s Eve TNF',
-        utc: '2027-01-01T01:15:00Z', // Dec 31 5:15 PM PT / 8:15 PM ET
-        windowType: 'NATIONAL_PRIME',
-        rightsNetwork: 'Prime Video',
-        competingWindowNote: 'Exclusive national Thursday Night Football broadcast on Amazon Prime Video (local OTA only in Cincinnati & Baltimore).'
-      },
-
-      // --- LOS ANGELES LAKERS (NBA) ---
-      {
-        id: 'nba-lal-okc-dec6',
-        league: 'NBA',
-        away: 'LAL',
-        home: 'OKC',
-        label: 'Regular Season',
-        utc: '2026-12-07T00:00:00Z', // Dec 6 4:00 PM PT / 7:00 PM ET
-        windowType: 'NBA_RSN_LP',
-        nationalNetwork: null,
-        awayRsn: 'Spectrum SportsNet',
-        homeRsn: 'FanDuel Sports Oklahoma'
-      },
-      {
-        id: 'nba-uta-lal-dec10',
-        league: 'NBA',
-        away: 'UTA',
-        home: 'LAL',
-        label: 'Regular Season',
-        utc: '2026-12-11T03:00:00Z', // Dec 10 7:00 PM PT
-        windowType: 'NBA_RSN_LP',
-        nationalNetwork: null,
-        awayRsn: 'KJZZ / Jazz+',
-        homeRsn: 'Spectrum SportsNet'
-      },
-      {
-        id: 'nba-nop-lal-dec14',
-        league: 'NBA',
-        away: 'NOP',
-        home: 'LAL',
-        label: 'Regular Season · NBA TV Simulcast',
-        utc: '2026-12-15T03:00:00Z', // Dec 14 7:00 PM PT
-        windowType: 'NBA_NBATV_RSN',
-        nationalNetwork: 'NBA_TV',
-        awayRsn: 'Gulf Coast Sports',
-        homeRsn: 'Spectrum SportsNet'
-      },
-      {
-        id: 'nba-lal-min-dec16',
-        league: 'NBA',
-        away: 'LAL',
-        home: 'MIN_NBA',
-        label: 'Regular Season · ESPN National',
-        utc: '2026-12-17T02:30:00Z', // Dec 16 6:30 PM PT
-        windowType: 'NBA_NATIONAL_AND_RSN',
-        nationalNetwork: 'ESPN',
-        awayRsn: 'Spectrum SportsNet',
-        homeRsn: 'FanDuel Sports North'
-      },
-      {
-        id: 'nba-lal-min-dec18',
-        league: 'NBA',
-        away: 'LAL',
-        home: 'MIN_NBA',
-        label: 'Regular Season',
-        utc: '2026-12-19T01:00:00Z', // Dec 18 5:00 PM PT
-        windowType: 'NBA_RSN_LP',
-        nationalNetwork: null,
-        awayRsn: 'Spectrum SportsNet',
-        homeRsn: 'FanDuel Sports North'
-      },
-      {
-        id: 'nba-lal-den-dec19',
-        league: 'NBA',
-        away: 'LAL',
-        home: 'DEN_NBA',
-        label: 'Regular Season · NBA TV Simulcast',
-        utc: '2026-12-20T02:00:00Z', // Dec 19 6:00 PM PT
-        windowType: 'NBA_NBATV_RSN',
-        nationalNetwork: 'NBA_TV',
-        awayRsn: 'Spectrum SportsNet',
-        homeRsn: 'Altitude Sports'
-      },
-      {
-        id: 'nba-ind-lal-dec21',
-        league: 'NBA',
-        away: 'IND',
-        home: 'LAL',
-        label: 'Regular Season · NBA TV Simulcast',
-        utc: '2026-12-22T03:00:00Z', // Dec 21 7:00 PM PT
-        windowType: 'NBA_NBATV_RSN',
-        nationalNetwork: 'NBA_TV',
-        awayRsn: 'FanDuel Sports Indiana',
-        homeRsn: 'Spectrum SportsNet'
-      },
-      {
-        id: 'nba-den-lal-dec23',
-        league: 'NBA',
-        away: 'DEN_NBA',
-        home: 'LAL',
-        label: 'Regular Season · Prime Video',
-        utc: '2026-12-24T03:00:00Z', // Dec 23 7:00 PM PT
-        windowType: 'NBA_NATIONAL_AND_RSN',
-        nationalNetwork: 'PRIME',
-        awayRsn: 'Altitude Sports',
-        homeRsn: 'Spectrum SportsNet'
-      },
-      {
-        id: 'nba-phi-lal-dec25',
-        league: 'NBA',
-        away: 'PHI_NBA',
-        home: 'LAL',
-        label: 'Christmas Day · ABC / ESPN',
-        utc: '2026-12-25T22:00:00Z', // Dec 25 2:00 PM PT
-        windowType: 'NBA_NATIONAL_EXCLUSIVE',
-        nationalNetwork: 'ABC_ESPN',
-        awayRsn: null,
-        homeRsn: null
-      },
-      {
-        id: 'nba-hou-lal-dec29',
-        league: 'NBA',
-        away: 'HOU_NBA',
-        home: 'LAL',
-        label: 'Regular Season · NBC / Peacock',
-        utc: '2026-12-30T03:30:00Z', // Dec 29 7:30 PM PT
-        windowType: 'NBA_NATIONAL_AND_RSN',
-        nationalNetwork: 'NBC',
-        awayRsn: 'Space City Home Network',
-        homeRsn: 'Spectrum SportsNet'
-      },
-
-      // --- OTHER FEATURED NFL GAMES (DEC 2026) ---
-      {
-        id: 'nfl-w13-lac-tb',
-        league: 'NFL',
-        away: 'LAC',
-        home: 'TB',
-        label: 'Week 13',
-        utc: '2026-12-06T18:00:00Z',
-        windowType: 'REGIONAL_CBS',
-        rightsNetwork: 'CBS',
-        competingWindowNote: 'CBS 1:00 PM ET window. Primary AFC West / LA market game.',
-        airedInMarkets: ['la', 'new_york', 'boston', 'miami', 'denver', 'san_francisco'],
-        overriddenByInMarket: {
-          cincinnati: 'WKRC-12 Cincinnati is airing Bengals @ Browns',
-          chicago: 'WBBM-2 Chicago is airing Lions @ Falcons',
-          dallas: 'KTVT-11 Dallas is airing Commanders @ Titans'
-        }
-      },
-      {
-        id: 'nfl-w13-buf-ne',
-        league: 'NFL',
-        away: 'BUF',
-        home: 'NE',
-        label: 'Week 13 · Late Window',
-        utc: '2026-12-06T21:25:00Z',
-        windowType: 'REGIONAL_CBS',
-        rightsNetwork: 'CBS',
-        competingWindowNote: 'CBS 4:25 PM ET national featured window (alongside CAR@MIN). Shown in most US markets.',
-        airedInMarkets: ['la', 'cincinnati', 'new_york', 'chicago', 'dallas', 'boston', 'miami', 'denver', 'san_francisco'],
-        overriddenByInMarket: {}
-      },
-      {
-        id: 'nfl-w13-hou-pit',
-        league: 'NFL',
-        away: 'HOU',
-        home: 'PIT',
-        label: 'Week 13 · Sunday Night Football',
-        utc: '2026-12-07T01:20:00Z', // Dec 6 5:20 PM PT
-        windowType: 'NATIONAL_NBC',
-        rightsNetwork: 'NBC',
-        competingWindowNote: 'Exclusive national Sunday Night Football on NBC and Peacock.'
-      },
-      {
-        id: 'nfl-w13-dal-sea',
-        league: 'NFL',
-        away: 'DAL',
-        home: 'SEA',
-        label: 'Week 13 · Monday Night Football',
-        utc: '2026-12-08T01:15:00Z', // Dec 7 5:15 PM PT
-        windowType: 'NATIONAL_ESPN_ABC',
-        rightsNetwork: 'ABC_ESPN',
-        competingWindowNote: 'National Monday Night Football simulcast on ESPN and ABC.'
-      },
-      {
-        id: 'nfl-w14-lar-sf',
-        league: 'NFL',
-        away: 'LAR',
-        home: 'SF',
-        label: 'Week 14 · Late Window',
-        utc: '2026-12-13T21:25:00Z', // Dec 13 1:25 PM PT
-        windowType: 'REGIONAL_FOX',
-        rightsNetwork: 'FOX',
-        competingWindowNote: 'FOX 4:25 PM ET regional window. West Coast FOX stations air Rams @ 49ers; most East/Central markets air Chiefs @ Bengals.',
-        airedInMarkets: ['la', 'san_francisco'],
-        overriddenByInMarket: {
-          cincinnati: 'WXIX-19 Cincinnati is airing Chiefs @ Bengals',
-          dallas: 'KDFW-4 Dallas is airing Chiefs @ Bengals',
-          chicago: 'WFLD-32 Chicago is airing Chiefs @ Bengals',
-          boston: 'WFXT-25 Boston is airing Chiefs @ Bengals',
-          miami: 'WSVN-7 Miami is airing Chiefs @ Bengals',
-          denver: 'KDVR-31 Denver is airing Chiefs @ Bengals',
-          new_york: 'WNYW-5 New York is airing Chiefs @ Bengals'
-        }
-      },
-      {
-        id: 'nfl-w14-lac-lv',
-        league: 'NFL',
-        away: 'LAC',
-        home: 'LV',
-        label: 'Week 14',
-        utc: '2026-12-13T21:05:00Z', // Dec 13 1:05 PM PT
-        windowType: 'REGIONAL_CBS',
-        rightsNetwork: 'CBS',
-        competingWindowNote: 'CBS single-header AFC West window.',
-        airedInMarkets: ['la', 'denver', 'san_francisco'],
-        overriddenByInMarket: {
-          cincinnati: 'WKRC-12 Cincinnati aired early 1:00 PM ET CBS game',
-          new_york: 'WCBS-2 New York aired early 1:00 PM ET CBS game',
-          chicago: 'WBBM-2 Chicago aired early 1:00 PM ET CBS game',
-          dallas: 'KTVT-11 Dallas aired early 1:00 PM ET CBS game',
-          boston: 'WBZ-4 Boston aired early 1:00 PM ET CBS game',
-          miami: 'WFOR-4 Miami aired early 1:00 PM ET CBS game'
-        }
-      },
-      {
-        id: 'nfl-w15-sf-lac',
-        league: 'NFL',
-        away: 'SF',
-        home: 'LAC',
-        label: 'Week 15 · Thursday Night Football',
-        utc: '2026-12-18T01:15:00Z', // Dec 17 5:15 PM PT
-        windowType: 'NATIONAL_PRIME',
-        rightsNetwork: 'PRIME',
-        competingWindowNote: 'Exclusive national Thursday Night Football on Amazon Prime Video (local OTA in LA & Bay Area).'
-      },
-      {
-        id: 'nfl-w16-lar-sea-xmas',
-        league: 'NFL',
-        away: 'LAR',
-        home: 'SEA',
-        label: 'Week 16 · Christmas Night',
-        utc: '2026-12-26T01:15:00Z', // Dec 25 5:15 PM PT
-        windowType: 'NATIONAL_FOX',
-        rightsNetwork: 'FOX',
-        competingWindowNote: 'National Christmas Night standalone game on FOX.'
-      },
-
-      // --- OTHER FEATURED NBA GAMES (DEC 2026) ---
-      {
-        id: 'nba-cup-phi-atl',
-        league: 'NBA',
-        away: 'PHI_NBA',
-        home: 'ATL_NBA',
-        label: 'NBA Cup Quarterfinal',
-        utc: '2026-12-05T00:00:00Z', // Dec 4 4:00 PM PT
-        windowType: 'NBA_PRIME_PEACOCK',
-        nationalNetwork: 'PRIME',
-        awayRsn: 'Peacock / NBCSP',
-        homeRsn: null
-      },
-      {
-        id: 'nba-cup-sas-dal',
-        league: 'NBA',
-        away: 'SAS',
-        home: 'DAL_NBA',
-        label: 'NBA Cup Quarterfinal',
-        utc: '2026-12-05T02:30:00Z', // Dec 4 6:30 PM PT
-        windowType: 'NBA_NATIONAL_EXCLUSIVE',
-        nationalNetwork: 'PRIME',
-        awayRsn: null,
-        homeRsn: null
-      },
-      {
-        id: 'nba-cup-bos-det',
-        league: 'NBA',
-        away: 'BOS',
-        home: 'DET_NBA',
-        label: 'NBA Cup Quarterfinal',
-        utc: '2026-12-06T00:30:00Z', // Dec 5 4:30 PM PT
-        windowType: 'NBA_NATIONAL_EXCLUSIVE',
-        nationalNetwork: 'PRIME',
-        awayRsn: null,
-        homeRsn: null
-      },
-      {
-        id: 'nba-mia-ind-dec6',
-        league: 'NBA',
-        away: 'MIA_NBA',
-        home: 'IND',
-        label: 'Regular Season · Peacock / NBCSN',
-        utc: '2026-12-07T00:00:00Z', // Dec 6 4:00 PM PT
-        windowType: 'NBA_PEACOCK_EXCLUSIVE',
-        nationalNetwork: 'PEACOCK',
-        awayRsn: null,
-        homeRsn: null
-      },
-      {
-        id: 'nba-lac-min-dec6',
-        league: 'NBA',
-        away: 'LAC_NBA',
-        home: 'MIN_NBA',
-        label: 'Regular Season',
-        utc: '2026-12-07T00:00:00Z', // Dec 6 4:00 PM PT
-        windowType: 'NBA_RSN_LP',
-        nationalNetwork: null,
-        awayRsn: 'FanDuel Sports SoCal',
-        homeRsn: 'FanDuel Sports North'
-      }
-    ];
-
+    // Live schedules are fetched directly from ESPN's public scoreboard API (no hardcoded games).
     // =========================================================================
     // 2. APPLICATION STATE & PRESETS
     // =========================================================================
@@ -789,7 +445,14 @@
       otherSelectedTeamId: null, // Only set when picked from the Select Other Teams dropdown
       activeProviders: new Set(PRESETS.cordcutter),
       viewMode: 'swipe', // 'swipe' | 'list'
-      currentSlideIndex: 0
+      currentSlideIndex: 0,
+      syncStatus: 'idle', // 'idle' | 'syncing' | 'live' | 'cached' | 'offline'
+      lastSyncedAt: null,
+      lastSyncError: null,
+      liveGames: [], // All deduplicated NFL & NBA games fetched for today + next 14 days
+      scheduleSnapshot: {}, // gameKey -> { utc, windowType, rightsNetwork, nationalNetwork, statusState }
+      detectedChanges: [], // [{ gameKey, summary }]
+      bannerDismissed: false
     };
 
     try {
@@ -804,10 +467,24 @@
         } else {
           state.leagueFilter = null;
           state.otherSelectedTeamId = null;
-      state.currentSlideIndex = 0;
+          state.currentSlideIndex = 0;
         }
         if (Array.isArray(parsed.activeProviders)) state.activeProviders = new Set(parsed.activeProviders);
         if (parsed.viewMode === 'swipe' || parsed.viewMode === 'list') state.viewMode = parsed.viewMode;
+      }
+      const cachedLive = localStorage.getItem('streamcheck_live_cache_v2');
+      if (cachedLive) {
+        const parsedLive = JSON.parse(cachedLive);
+        if (parsedLive && Array.isArray(parsedLive.liveGames)) {
+          state.liveGames = parsedLive.liveGames;
+          state.lastSyncedAt = parsedLive.lastSyncedAt || null;
+          if (state.lastSyncedAt && state.liveGames.length > 0) state.syncStatus = 'cached';
+        }
+      }
+      const savedSnap = localStorage.getItem('streamcheck_schedule_snapshot_v1');
+      if (savedSnap) {
+        const parsedSnap = JSON.parse(savedSnap);
+        if (parsedSnap && typeof parsedSnap === 'object') state.scheduleSnapshot = parsedSnap;
       }
     } catch (_) {}
 
@@ -821,6 +498,16 @@
           activeProviders: [...state.activeProviders],
           viewMode: state.viewMode
         }));
+      } catch (_) {}
+    }
+
+    function saveLiveCache() {
+      try {
+        localStorage.setItem('streamcheck_live_cache_v2', JSON.stringify({
+          lastSyncedAt: state.lastSyncedAt,
+          liveGames: state.liveGames
+        }));
+        localStorage.setItem('streamcheck_schedule_snapshot_v1', JSON.stringify(state.scheduleSnapshot));
       } catch (_) {}
     }
 
@@ -959,6 +646,28 @@
             }
           }
           if (availableWays.length === 0) missingUnlocks.push('FOX One, HD Antenna (FOX), or a Live TV bundle');
+        } else if (game.windowType === 'NATIONAL_NETFLIX') {
+          for (const p of ownedProviders) {
+            if (providerHasChannel(p, 'NETFLIX')) {
+              availableWays.push({ provider: p, channelLabel: 'Netflix (Exclusive)', qualityNote: 'National holiday stream', rank: 1 });
+            } else if (p.id === 'nfl_plus') {
+              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
+            } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || providerHasChannel(p, 'CBS') || providerHasChannel(p, 'FOX'))) {
+              availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market simulcast', rank: 1 });
+            }
+          }
+          if (availableWays.length === 0) missingUnlocks.push('Netflix');
+        } else if (game.windowType === 'NATIONAL_NFLN') {
+          for (const p of ownedProviders) {
+            if (providerHasChannel(p, 'NFL_NET')) {
+              availableWays.push({ provider: p, channelLabel: 'NFL Network', qualityNote: 'National NFL Network broadcast', rank: p.rank });
+            } else if (p.id === 'nfl_plus') {
+              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
+            } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || providerHasChannel(p, 'CBS') || providerHasChannel(p, 'FOX'))) {
+              availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market simulcast', rank: 1 });
+            }
+          }
+          if (availableWays.length === 0) missingUnlocks.push('NFL Network (YouTube TV, Hulu, Fubo, DirecTV, Sling) or NFL+');
         }
       } else {
         // NBA EVALUATION
@@ -1106,80 +815,460 @@
       };
     }
 
-    // Generate a realistic broadcast-rights preview for any NBA/NFL team that doesn't have custom Dec 2026 games loaded
-    function getGamesForTeamSelection(teamId) {
-      if (teamId === 'MY_TEAMS') {
-        return GAMES.filter(g => g.away === 'CIN' || g.home === 'CIN' || g.away === 'LAL' || g.home === 'LAL')
-          .sort((a, b) => new Date(a.utc) - new Date(b.utc));
-      }
-      const exact = GAMES.filter(g => g.away === teamId || g.home === teamId)
-        .sort((a, b) => new Date(a.utc) - new Date(b.utc));
-      if (exact.length > 0) return exact;
+    // =========================================================================
+    // 3B. LIVE 14-DAY SCOREBOARD FETCHER & BROADCAST CONFLICT ENGINE
+    // =========================================================================
 
-      // Build representative upcoming windows for any of the other 32 NFL / 30 NBA teams
-      const team = TEAM_MAP[teamId];
-      if (!team) return [];
-      if (team.league === 'NFL') {
-        const net = team.conf === 'AFC' ? 'CBS' : 'FOX';
-        const opp = team.conf === 'AFC' ? 'HOU' : 'CHI';
-        return [
-          {
-            id: `sim-nfl-reg-${teamId}`,
-            league: 'NFL',
-            away: teamId,
-            home: opp,
-            label: 'Sunday Afternoon Regional Window',
-            utc: '2026-12-06T18:00:00Z',
-            windowType: net === 'CBS' ? 'REGIONAL_CBS' : 'REGIONAL_FOX',
-            rightsNetwork: net,
-            competingWindowNote: `${net} owns ${team.conf} Sunday afternoon rights, but local affiliates only air ONE game per window.`,
-            airedInMarkets: [team.homeMarket, TEAM_MAP[opp].homeMarket].filter(Boolean),
-            overriddenByInMarket: {
-              la: `KCBS-2 / KTTV-11 Los Angeles prioritizes Chargers/Rams over out-of-market ${team.name} games`
-            }
-          },
-          {
-            id: `sim-nfl-tnf-${teamId}`,
-            league: 'NFL',
-            away: opp,
-            home: teamId,
-            label: 'Primetime TNF Window',
-            utc: '2026-12-10T01:15:00Z',
-            windowType: 'NATIONAL_PRIME',
-            rightsNetwork: 'PRIME',
-            competingWindowNote: 'National Thursday Night Football stream on Amazon Prime Video.'
+    let isSyncInFlight = false;
+
+    const ESPN_TO_NFL = {
+      IND: 'IND_NFL',
+      WSH: 'WAS',
+      JAC: 'JAX',
+      LA: 'LAR'
+    };
+
+    const ESPN_TO_NBA = {
+      LAC: 'LAC_NBA',
+      GS: 'GSW',
+      NY: 'NYK',
+      CHI: 'CHI_NBA',
+      DAL: 'DAL_NBA',
+      MIA: 'MIA_NBA',
+      DEN: 'DEN_NBA',
+      PHI: 'PHI_NBA',
+      SA: 'SAS',
+      MIN: 'MIN_NBA',
+      ATL: 'ATL_NBA',
+      CLE: 'CLE_NBA',
+      DET: 'DET_NBA',
+      HOU: 'HOU_NBA',
+      NO: 'NOP',
+      UTAH: 'UTA',
+      WSH: 'WAS_NBA',
+      WAS: 'WAS_NBA',
+      PHO: 'PHX',
+      BRK: 'BKN',
+      CHO: 'CHA'
+    };
+
+    function fromEspnAbbr(league, abbr) {
+      const upper = String(abbr || '').toUpperCase();
+      if (league === 'NFL') {
+        const mapped = ESPN_TO_NFL[upper] || upper;
+        return TEAM_MAP[mapped] ? mapped : null;
+      }
+      const mapped = ESPN_TO_NBA[upper] || upper;
+      return TEAM_MAP[mapped] ? mapped : null;
+    }
+
+    const VISIBILITY_STALE_MS = 15 * 60 * 1000; // 15 minutes
+
+    function getTargetMonthStrings() {
+      const now = new Date();
+      const curY = now.getFullYear();
+      const curM = now.getMonth() + 1;
+      const nextDate = new Date(curY, now.getMonth() + 1, 1);
+      const nextY = nextDate.getFullYear();
+      const nextM = nextDate.getMonth() + 1;
+      return [
+        `${curY}${String(curM).padStart(2, '0')}`,
+        `${nextY}${String(nextM).padStart(2, '0')}`
+      ];
+    }
+
+    function getNext14DateStrings() {
+      const dates = [];
+      const now = new Date();
+      for (let i = 0; i <= 14; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        dates.push(`${y}${m}${day}`);
+      }
+      return dates;
+    }
+
+    function extractBroadcasts(comp) {
+      const names = [];
+      const markets = [];
+      const pushUnique = (name, marketType) => {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        if (!names.includes(clean)) names.push(clean);
+        markets.push({ name: clean, marketType: String(marketType || '').toLowerCase() });
+      };
+
+      if (Array.isArray(comp?.broadcasts)) {
+        for (const b of comp.broadcasts) {
+          const mType = b?.market || '';
+          if (Array.isArray(b?.names)) {
+            for (const n of b.names) pushUnique(n, mType);
+          } else if (b?.media?.shortName || b?.media?.name) {
+            pushUnique(b.media.shortName || b.media.name, mType);
           }
-        ];
+        }
+      }
+      if (Array.isArray(comp?.geoBroadcasts)) {
+        for (const gb of comp.geoBroadcasts) {
+          const shortName = gb?.media?.shortName || gb?.media?.name || '';
+          const mType = gb?.market?.type || '';
+          pushUnique(shortName, mType);
+        }
+      }
+      return { names, markets };
+    }
+
+    function classifyBroadcast(league, awayId, homeId, utc, broadcastInfo) {
+      const upperNames = broadcastInfo.names.map(n => n.toUpperCase());
+      const has = token => upperNames.some(n => n.includes(token));
+      const awayTeam = TEAM_MAP[awayId];
+      const homeTeam = TEAM_MAP[homeId];
+
+      if (league === 'NFL') {
+        let windowType = null;
+        let rightsNetwork = null;
+
+        if (has('PRIME') || has('AMAZON')) {
+          windowType = 'NATIONAL_PRIME';
+          rightsNetwork = 'PRIME';
+        } else if (has('NETFLIX')) {
+          windowType = 'NATIONAL_NETFLIX';
+          rightsNetwork = 'NETFLIX';
+        } else if (has('NFL NET') || has('NFLN')) {
+          windowType = 'NATIONAL_NFLN';
+          rightsNetwork = 'NFL_NET';
+        } else if (has('ESPN') || has('ABC')) {
+          windowType = 'NATIONAL_ESPN_ABC';
+          rightsNetwork = 'ABC_ESPN';
+        } else if (has('NBC') || has('PEACOCK')) {
+          windowType = 'NATIONAL_NBC';
+          rightsNetwork = 'NBC';
+        } else if (has('FOX')) {
+          const dt = new Date(utc);
+          const day = dt.getUTCDay();
+          const isStandalone = day !== 0 && day !== 6;
+          windowType = isStandalone ? 'NATIONAL_FOX' : 'REGIONAL_FOX';
+          rightsNetwork = 'FOX';
+        } else if (has('CBS')) {
+          windowType = 'REGIONAL_CBS';
+          rightsNetwork = 'CBS';
+        } else {
+          const net = awayTeam?.conf === 'AFC' ? 'CBS' : 'FOX';
+          windowType = net === 'CBS' ? 'REGIONAL_CBS' : 'REGIONAL_FOX';
+          rightsNetwork = net;
+        }
+
+        const defaultAired = [awayTeam?.homeMarket, homeTeam?.homeMarket].filter(Boolean);
+        return {
+          windowType,
+          rightsNetwork,
+          airedInMarkets: windowType.startsWith('REGIONAL_') ? defaultAired : undefined,
+          overriddenByInMarket: {},
+          competingWindowNote: broadcastInfo.names.length > 0
+            ? `Broadcasts: ${broadcastInfo.names.join(', ')}`
+            : `Projected ${rightsNetwork} window (TV assignment pending)`
+        };
       } else {
-        return [
-          {
-            id: `sim-nba-rsn-${teamId}`,
-            league: 'NBA',
-            away: teamId,
-            home: teamId === 'BOS' ? 'CLE_NBA' : 'BOS',
-            label: 'Regular Season (RSN vs. League Pass)',
-            utc: '2026-12-07T00:00:00Z',
-            windowType: 'NBA_RSN_LP',
-            nationalNetwork: null,
-            awayRsn: team.rsn,
-            homeRsn: teamId === 'BOS' ? 'FanDuel Sports Ohio' : 'NBC Sports Boston'
-          },
-          {
-            id: `sim-nba-nat-${teamId}`,
-            league: 'NBA',
-            away: teamId === 'LAL' ? 'BOS' : 'LAL',
-            home: teamId,
-            label: 'National ESPN Window',
-            utc: '2026-12-17T02:30:00Z',
-            windowType: 'NBA_NATIONAL_AND_RSN',
-            nationalNetwork: 'ESPN',
-            awayRsn: 'Spectrum SportsNet',
-            homeRsn: team.rsn
+        const awayRsn = awayTeam?.rsn || null;
+        const homeRsn = homeTeam?.rsn || null;
+
+        let windowType = 'NBA_RSN_LP';
+        let nationalNetwork = null;
+
+        if (has('ABC')) {
+          windowType = 'NBA_NATIONAL_EXCLUSIVE';
+          nationalNetwork = 'ABC_ESPN';
+        } else if (has('PRIME') || has('AMAZON')) {
+          const hasLocalRsn = broadcastInfo.markets.some(m => m.marketType === 'home' || m.marketType === 'away');
+          windowType = hasLocalRsn ? 'NBA_NATIONAL_AND_RSN' : 'NBA_NATIONAL_EXCLUSIVE';
+          nationalNetwork = 'PRIME';
+        } else if (has('ESPN')) {
+          windowType = 'NBA_NATIONAL_AND_RSN';
+          nationalNetwork = 'ESPN';
+        } else if (has('PEACOCK') || has('NBCSN')) {
+          if (has('NBC') && !has('NBCSN')) {
+            windowType = 'NBA_NATIONAL_AND_RSN';
+            nationalNetwork = 'NBC';
+          } else {
+            windowType = 'NBA_PEACOCK_EXCLUSIVE';
+            nationalNetwork = 'PEACOCK';
           }
-        ];
+        } else if (has('NBC')) {
+          windowType = 'NBA_NATIONAL_AND_RSN';
+          nationalNetwork = 'NBC';
+        } else if (has('NBA TV') || has('NBATV')) {
+          windowType = 'NBA_NBATV_RSN';
+          nationalNetwork = 'NBA_TV';
+        }
+
+        return {
+          windowType,
+          nationalNetwork,
+          awayRsn: windowType === 'NBA_NATIONAL_EXCLUSIVE' || windowType === 'NBA_PEACOCK_EXCLUSIVE' ? null : awayRsn,
+          homeRsn: windowType === 'NBA_NATIONAL_EXCLUSIVE' || windowType === 'NBA_PEACOCK_EXCLUSIVE' ? null : homeRsn,
+          competingWindowNote: broadcastInfo.names.length > 0
+            ? `Broadcasts: ${broadcastInfo.names.join(', ')}`
+            : 'Local RSN / NBA League Pass window'
+        };
       }
     }
 
+    function parseScoreboardJson(league, json) {
+      if (!Array.isArray(json?.events)) return [];
+      const parsed = [];
+      for (const ev of json.events) {
+        const comp = ev?.competitions?.[0];
+        if (!comp || !Array.isArray(comp.competitors) || comp.competitors.length < 2) continue;
+
+        const utc = comp.date || ev.date;
+        const gameMs = new Date(utc).getTime();
+        if (isNaN(gameMs)) continue;
+
+        const homeComp = comp.competitors.find(c => c.homeAway === 'home') || comp.competitors[0];
+        const awayComp = comp.competitors.find(c => c.homeAway === 'away') || comp.competitors[1];
+
+        const awayAbbr = awayComp?.team?.abbreviation;
+        const homeAbbr = homeComp?.team?.abbreviation;
+        const awayId = fromEspnAbbr(league, awayAbbr);
+        const homeId = fromEspnAbbr(league, homeAbbr);
+        if (!awayId || !homeId) continue;
+
+        const broadcastInfo = extractBroadcasts(comp);
+        const classified = classifyBroadcast(league, awayId, homeId, utc, broadcastInfo);
+
+        const statusObj = comp.status?.type || ev.status?.type || {};
+        const statusState = statusObj.state || 'pre';
+        const statusDetail = statusObj.shortDetail || statusObj.detail || '';
+        const weekText = ev.week?.text || (league === 'NBA' ? 'Regular Season' : 'NFL Schedule');
+        const netTag = classified.nationalNetwork || (classified.windowType?.startsWith('NATIONAL_') ? classified.rightsNetwork : null);
+        const label = netTag ? `${weekText} · ${netTag}` : weekText;
+
+        parsed.push({
+          id: `espn-${league.toLowerCase()}-${ev.id}`,
+          espnId: String(ev.id),
+          league,
+          away: awayId,
+          home: homeId,
+          label,
+          utc,
+          statusState,
+          statusDetail,
+          broadcastNames: broadcastInfo.names,
+          ...classified
+        });
+      }
+      return parsed;
+    }
+
+    // Flag overlapping game times & shared networks across all fetched games
+    function annotateBroadcastConflicts(games) {
+      const TWO_HOURS_MS = 2.5 * 60 * 60 * 1000;
+      for (const g of games) {
+        g.scheduleConflicts = [];
+        const gMs = new Date(g.utc).getTime();
+        const gNets = new Set((g.broadcastNames || []).map(n => n.toUpperCase()));
+
+        const overlappingSameNet = [];
+        const overlappingSameLeague = [];
+
+        for (const other of games) {
+          if (other.id === g.id) continue;
+          const oMs = new Date(other.utc).getTime();
+          if (Math.abs(gMs - oMs) > TWO_HOURS_MS) continue;
+
+          const otherMatchup = `${TEAM_MAP[other.away]?.name || other.away} @ ${TEAM_MAP[other.home]?.name || other.home}`;
+          const sharedNets = (other.broadcastNames || []).filter(n => gNets.has(n.toUpperCase()));
+
+          if (sharedNets.length > 0) {
+            overlappingSameNet.push(`${otherMatchup} (${sharedNets.join('/')})`);
+          } else if (other.league === g.league) {
+            overlappingSameLeague.push(otherMatchup);
+          }
+        }
+
+        if (overlappingSameNet.length > 0) {
+          g.scheduleConflicts.push({
+            type: 'shared_network',
+            label: 'Shared Network & Time Overlap',
+            detail: `Overlaps on the same network with: ${overlappingSameNet.slice(0, 3).join(', ')}${overlappingSameNet.length > 3 ? ` (+${overlappingSameNet.length - 3} more)` : ''}.`
+          });
+        }
+        if (overlappingSameLeague.length > 0) {
+          g.scheduleConflicts.push({
+            type: 'time_overlap',
+            label: 'Overlapping Game Window',
+            detail: `Plays at the same time as ${overlappingSameLeague.length} other ${g.league} game${overlappingSameLeague.length === 1 ? '' : 's'} (e.g. ${overlappingSameLeague.slice(0, 2).join(', ')}).`
+          });
+        }
+      }
+      return games;
+    }
+
+    function detectScheduleChanges(newGames) {
+      const changes = [];
+      const market = MARKETS[state.marketId] || MARKETS.la;
+
+      for (const g of newGames) {
+        const snapKey = String(g.espnId);
+        const prev = state.scheduleSnapshot[snapKey];
+        const awayName = TEAM_MAP[g.away]?.name || g.away;
+        const homeName = TEAM_MAP[g.home]?.name || g.home;
+
+        g.timeUpdated = false;
+        g.channelUpdated = false;
+
+        if (prev) {
+          const diffs = [];
+          const prevTime = new Date(prev.utc).getTime();
+          const newTime = new Date(g.utc).getTime();
+          if (!isNaN(prevTime) && !isNaN(newTime) && Math.abs(prevTime - newTime) >= 60000) {
+            g.timeUpdated = true;
+            diffs.push(`Time updated to ${formatGameTime(g.utc, market)}`);
+          }
+          const prevNet = prev.broadcastNamesKey || '';
+          const newNet = (g.broadcastNames || []).join(',');
+          if (prevNet !== newNet && newNet) {
+            g.channelUpdated = true;
+            diffs.push(`Channels updated to ${g.broadcastNames.join(', ')}`);
+          }
+          if (diffs.length > 0) {
+            g.updateBadge = diffs.join(' · ');
+            changes.push({ gameKey: snapKey, summary: `${awayName} @ ${homeName}: ${diffs.join(', ')}` });
+          }
+        }
+
+        state.scheduleSnapshot[snapKey] = {
+          utc: g.utc,
+          broadcastNamesKey: (g.broadcastNames || []).join(','),
+          statusState: g.statusState || 'pre'
+        };
+      }
+
+      if (changes.length > 0) {
+        state.detectedChanges = changes;
+        state.bannerDismissed = false;
+      }
+    }
+
+    async function fetchAllSchedules() {
+      if (isSyncInFlight) return;
+      isSyncInFlight = true;
+      state.syncStatus = 'syncing';
+      state.lastSyncError = null;
+      renderSyncUI();
+
+      const months = getTargetMonthStrings();
+      const dates = getNext14DateStrings();
+      const leagues = [
+        { league: 'NFL', sportPath: 'football/nfl' },
+        { league: 'NBA', sportPath: 'basketball/nba' }
+      ];
+
+      const fetchScoreboardParam = async (league, sportPath, dateParam) => {
+        const url = `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/scoreboard?dates=${dateParam}&limit=200`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
+        try {
+          const resp = await fetch(url, { cache: 'no-store', signal: controller.signal });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const json = await resp.json();
+          return parseScoreboardJson(league, json);
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      };
+
+      const fetchLeague = async ({ league, sportPath }) => {
+        // Try YYYYMM monthly fetch first; fall back to YYYYMMDD daily dates if monthly returns empty or errors
+        try {
+          const monthlyResults = await Promise.all(months.map(m => fetchScoreboardParam(league, sportPath, m)));
+          const flat = monthlyResults.flat();
+          if (flat.length > 0) return flat;
+        } catch (_) {}
+        const dailyResults = await Promise.all(dates.map(d => fetchScoreboardParam(league, sportPath, d)));
+        return dailyResults.flat();
+      };
+
+      try {
+        const leagueResults = await Promise.all(leagues.map(fetchLeague));
+        const cutoffPastMs = Date.now() - 18 * 60 * 60 * 1000;
+        const byId = new Map();
+        for (const gamesList of leagueResults) {
+          for (const g of gamesList) {
+            if (new Date(g.utc).getTime() >= cutoffPastMs) {
+              byId.set(g.id, g);
+            }
+          }
+        }
+
+        const merged = Array.from(byId.values()).sort((a, b) => new Date(a.utc) - new Date(b.utc));
+        detectScheduleChanges(merged);
+        annotateBroadcastConflicts(merged);
+
+        state.liveGames = merged;
+        state.lastSyncedAt = Date.now();
+        state.syncStatus = 'live';
+        saveLiveCache();
+      } catch (err) {
+        state.lastSyncError = err?.message || 'Network request failed';
+        state.syncStatus = state.liveGames.length > 0 ? 'cached' : 'offline';
+      } finally {
+        isSyncInFlight = false;
+        renderSyncUI();
+        renderGames();
+      }
+    }
+
+    function renderSyncUI() {
+      const pill = document.getElementById('syncStatusPill');
+      const syncBtn = document.getElementById('syncNowBtn');
+      const syncIcon = document.getElementById('syncNowIcon');
+      const banner = document.getElementById('scheduleUpdateBanner');
+      const updateList = document.getElementById('scheduleUpdateList');
+
+      if (pill) {
+        const timeText = state.lastSyncedAt
+          ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(state.lastSyncedAt))
+          : '';
+        if (state.syncStatus === 'syncing') {
+          pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300';
+          pill.innerHTML = `<span class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400"></span><span>Syncing 14-day live schedule...</span>`;
+        } else if (state.syncStatus === 'live') {
+          pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300';
+          pill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span><span>Live Synced (${state.liveGames.length} games)${timeText ? ` · ${timeText}` : ''}</span>`;
+        } else if (state.syncStatus === 'cached') {
+          pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300';
+          pill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-sky-400"></span><span>Cached Schedule${timeText ? ` · ${timeText}` : ''}</span>`;
+        } else if (state.syncStatus === 'offline') {
+          const errDetail = state.lastSyncError ? ` · ${state.lastSyncError}` : '';
+          pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium text-rose-300';
+          pill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span><span>Sync Unavailable${errDetail}</span>`;
+        } else {
+          pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-surface-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-300';
+          pill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span><span>Ready</span>`;
+        }
+      }
+
+      if (syncBtn) syncBtn.disabled = isSyncInFlight;
+      if (syncIcon) syncIcon.classList.toggle('animate-spin', isSyncInFlight);
+
+      if (banner && updateList) {
+        if (state.detectedChanges.length > 0 && !state.bannerDismissed) {
+          banner.classList.remove('hidden');
+          updateList.innerHTML = state.detectedChanges.map(c => `<li>${c.summary}</li>`).join('');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+    }
+
+    function getGamesForTeamSelection(teamId) {
+      return state.liveGames
+        .filter(g => g.away === teamId || g.home === teamId)
+        .sort((a, b) => new Date(a.utc) - new Date(b.utc));
+    }
     // =========================================================================
     // 4. FORMATTING & RENDERING
     // =========================================================================
@@ -1315,7 +1404,7 @@
 
       const totalCount = evaluated.length;
       const watchableCount = evaluated.filter(x => !x.res.isBuff).length;
-      const conflictCount = evaluated.filter(x => x.res.rightsTraps.length > 0).length;
+      const conflictCount = evaluated.filter(x => x.res.rightsTraps.length > 0 || (x.game.scheduleConflicts && x.game.scheduleConflicts.length > 0)).length;
       const buffCount = evaluated.filter(x => x.res.isBuff).length;
 
       // Summary Strip
@@ -1351,7 +1440,11 @@
       if (visible.length === 0) {
         container.innerHTML = `
           <div class="rounded-2xl border border-slate-800 bg-surface-900 p-6 text-center text-sm text-slate-400">
-            No upcoming games found for this selection.
+            ${state.syncStatus === 'syncing'
+              ? 'Fetching live 14-day schedule from ESPN...'
+              : (state.syncStatus === 'offline'
+                ? `Could not load live schedule (${state.lastSyncError || 'network error'}). Tap Sync Now to retry.`
+                : 'No upcoming games scheduled for this team in the next 14 days.')}
           </div>
         `;
         return;
@@ -1420,8 +1513,24 @@
           `;
         }
 
+        const networksHtml = Array.isArray(game.broadcastNames) && game.broadcastNames.length > 0
+          ? `<div class="flex flex-wrap items-center gap-1.5 text-[11px]"><span class="text-slate-400 font-medium">TV / Streams:</span>${game.broadcastNames.map(n => `<span class="rounded border border-slate-700 bg-surface-800 px-1.5 py-0.5 font-medium text-slate-200">${n}</span>`).join('')}</div>`
+          : '';
+
+        const overlapHtml = Array.isArray(game.scheduleConflicts) && game.scheduleConflicts.length > 0
+          ? `<div class="rounded-xl border border-orange-500/35 bg-orange-950/25 p-2.5 text-xs">
+              <p class="mb-1 flex items-center gap-1.5 font-semibold text-orange-300">
+                <i data-lucide="clock" class="h-3.5 w-3.5"></i>
+                <span>Broadcast Overlap / Shared Network Conflict</span>
+              </p>
+              <ul class="space-y-0.5 text-orange-100/90">
+                ${game.scheduleConflicts.map(c => `<li><span class="font-semibold">${c.label}:</span> ${c.detail}</li>`).join('')}
+              </ul>
+            </div>`
+          : '';
+
         const contextNote = game.competingWindowNote
-          ? `<p class="text-xs text-slate-400"><span class="font-medium text-slate-300">Broadcast Mechanic:</span> ${game.competingWindowNote}</p>`
+          ? `<p class="text-xs text-slate-400"><span class="font-medium text-slate-300">Broadcast Info:</span> ${game.competingWindowNote}</p>`
           : '';
 
         return `
@@ -1431,11 +1540,16 @@
                 <span class="rounded-md border px-2 py-0.5 text-[11px] font-bold ${leaguePill}">${game.league}</span>
                 <h3 class="text-sm font-bold text-white sm:text-base">${away.name} @ ${home.name}</h3>
                 <span class="text-xs text-slate-400">· ${game.label}</span>
+                ${game.statusState === 'in' ? '<span class="rounded-md bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">Live</span>' : ''}
+                ${game.statusState === 'post' ? '<span class="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">Final</span>' : ''}
+                ${game.timeUpdated ? '<span class="rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">Time Updated</span>' : ''}${game.channelUpdated ? '<span class="rounded-md bg-sky-500/20 border border-sky-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-300">Channel Updated</span>' : ''}
               </div>
               <span class="text-xs font-medium text-slate-300">${timeStr}</span>
             </div>
             <div class="space-y-2.5">
+              ${networksHtml}
               ${verdictHtml}
+              ${overlapHtml}
               ${trapsHtml}
               ${contextNote}
             </div>
@@ -1499,8 +1613,24 @@
           `;
         }
 
+        const networksHtml = Array.isArray(game.broadcastNames) && game.broadcastNames.length > 0
+          ? `<div class="flex flex-wrap items-center gap-1.5 text-[11px]"><span class="text-slate-400 font-medium">TV / Streams:</span>${game.broadcastNames.map(n => `<span class="rounded border border-slate-700 bg-surface-800 px-1.5 py-0.5 font-medium text-slate-200">${n}</span>`).join('')}</div>`
+          : '';
+
+        const overlapHtml = Array.isArray(game.scheduleConflicts) && game.scheduleConflicts.length > 0
+          ? `<div class="rounded-xl border border-orange-500/35 bg-orange-950/25 p-2.5 text-xs">
+              <p class="mb-1 flex items-center gap-1.5 font-semibold text-orange-300">
+                <i data-lucide="clock" class="h-3.5 w-3.5"></i>
+                <span>Broadcast Overlap / Shared Network Conflict</span>
+              </p>
+              <ul class="space-y-0.5 text-orange-100/90">
+                ${game.scheduleConflicts.map(c => `<li><span class="font-semibold">${c.label}:</span> ${c.detail}</li>`).join('')}
+              </ul>
+            </div>`
+          : '';
+
         const contextNote = game.competingWindowNote
-          ? `<p class="text-xs text-slate-400"><span class="font-medium text-slate-300">Broadcast Mechanic:</span> ${game.competingWindowNote}</p>`
+          ? `<p class="text-xs text-slate-400"><span class="font-medium text-slate-300">Broadcast Info:</span> ${game.competingWindowNote}</p>`
           : '';
 
         return `
@@ -1509,11 +1639,16 @@
               <span class="rounded-md border px-2 py-0.5 text-[11px] font-bold ${leaguePill}">${game.league}</span>
               <h3 class="text-sm font-bold text-white sm:text-base">${away.name} @ ${home.name}</h3>
               <span class="text-xs text-slate-400">· ${game.label}</span>
+              ${game.statusState === 'in' ? '<span class="rounded-md bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">Live</span>' : ''}
+              ${game.statusState === 'post' ? '<span class="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">Final</span>' : ''}
+              ${game.timeUpdated ? '<span class="rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">Time Updated</span>' : ''}${game.channelUpdated ? '<span class="rounded-md bg-sky-500/20 border border-sky-500/40 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-300">Channel Updated</span>' : ''}
             </div>
             <span class="text-xs font-medium text-slate-300">${timeStr}</span>
           </div>
           <div class="space-y-2.5">
+            ${networksHtml}
             ${verdictHtml}
+            ${overlapHtml}
             ${trapsHtml}
             ${contextNote}
           </div>
@@ -1701,8 +1836,10 @@
       state.selectedTeamId = btn.dataset.quickTeam;
       state.leagueFilter = null;
       state.otherSelectedTeamId = null;
+      state.currentSlideIndex = 0;
       saveState();
       renderAll();
+
     });
 
     document.querySelectorAll('.league-tab').forEach(btn => {
@@ -1721,6 +1858,7 @@
       state.currentSlideIndex = 0;
       saveState();
       renderAll();
+
     });
 
     function handleProviderClick(e) {
@@ -1751,8 +1889,28 @@
       });
     });
 
-    // Initial render
+    document.getElementById('syncNowBtn').addEventListener('click', () => {
+      fetchAllSchedules();
+    });
+
+    document.getElementById('dismissUpdateBannerBtn').addEventListener('click', () => {
+      state.bannerDismissed = true;
+      renderSyncUI();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        const ageMs = state.lastSyncedAt ? (Date.now() - state.lastSyncedAt) : Infinity;
+        if (ageMs > VISIBILITY_STALE_MS) {
+          fetchAllSchedules();
+        }
+      }
+    });
+
+    // Stale-while-revalidate: render cached schedule immediately, then fetch fresh data in background
     renderAll();
+    renderSyncUI();
+    fetchAllSchedules();
   </script>
 </body>
 </html>
