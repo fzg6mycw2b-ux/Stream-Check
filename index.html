@@ -129,7 +129,58 @@
     @media(min-width:760px){.sc-main{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:start;gap:20px 26px;padding:30px 24px}.sc-overview{grid-column:1;grid-row:1}.sc-summary{grid-column:1;grid-row:2}.sc-settings{grid-column:1;grid-row:3}.sc-games{grid-column:2;grid-row:1/span 4}.sc-footer{grid-column:1/-1}.sc-card-inner{padding:22px}.sc-team .sc-monogram{width:78px;height:78px;font-size:24px}}
     @media(max-width:380px){.sc-main{padding-left:12px;padding-right:12px}.sc-top{padding-left:12px;padding-right:12px}.sc-favorite{gap:6px;padding:10px 7px}.sc-favorite .sc-monogram{width:32px;height:32px}.sc-controls{grid-template-columns:1fr}.sc-card-inner{padding:12px}.sc-team strong{font-size:13px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
-</style>
+
+    /* Keep the document, grid and carousel at the actual device width.
+       A grid's implicit auto track otherwise inherits the carousel's intrinsic width. */
+    html{width:100%;max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+    body{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+    .sc-header{width:100%;left:0;right:0}
+    .sc-top,.sc-main{width:100%;min-width:0}
+    .sc-top>*,.sc-main>*,.sc-games>*,.sc-card-inner>*,.sc-settings-body>*,.sc-summary>*{min-width:0}
+    .sc-main{grid-template-columns:minmax(0,1fr)}
+    .sc-top{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+    .sc-brand>div{min-width:0}
+    .sc-brand h1,.sc-brand p{overflow-wrap:anywhere}
+    .sc-top>div:last-child{flex-shrink:0}
+    .sc-intro>div{min-width:0}
+    .sc-market{flex-shrink:1;overflow-wrap:anywhere}
+    .sc-favorite,.sc-favorite>span:not(.sc-monogram){min-width:0}
+    .sc-fav-name,.sc-stat span,.sc-summary-top>*,#scheduleHeading,#scheduleSubheading{overflow-wrap:anywhere}
+    .sc-schedule-head>div{min-width:0;max-width:100%}
+    #syncStatusPill{min-width:0;max-width:100%;overflow-wrap:anywhere}
+    #gamesContainer,.sc-card,#swipeUnifiedCard,#swipeViewport,#swipeTrack{width:100%;max-width:100%;min-width:0}
+    #swipeViewport{overflow:hidden;touch-action:pan-y}
+    #swipeTrack{display:flex;flex-wrap:nowrap}
+    #swipeTrack>div{flex:0 0 100%;width:100%;max-width:100%;min-width:0}
+    .sc-card-inner,.sc-matchup,.sc-details-body,.sc-settings-body{grid-template-columns:minmax(0,1fr)}
+    .sc-matchup{grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr)}
+    .sc-bar>span{min-width:0}
+    #swipeUnifiedCard>div:first-child>div{min-width:0;flex:1}
+    #prevGameBtn,#nextGameBtn{flex:none}
+    #swipeCounterLabel{text-align:center}
+    #swipeDotsBar{max-width:100%;flex-wrap:wrap}
+    .sc-game-meta>span{overflow-wrap:anywhere;max-width:100%}
+    .sc-main{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+    @media(min-width:760px){.sc-main{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}}
+    @media(max-width:480px){
+      .sc-main{gap:15px;padding-top:16px}
+      .sc-intro{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+      .sc-intro h2{font-size:25px}
+      .sc-market{max-width:100%;text-align:left}
+      .sc-schedule-head{gap:8px}
+      .sc-schedule-head>div:first-child{flex:0 0 100%}
+      .sc-schedule-head .sc-view{margin-left:auto}
+      .sc-summary-top{flex-wrap:wrap}
+      .sc-favorite .sc-fav-name{font-size:12px}
+      .sc-favorite .sc-fav-league{font-size:9px}
+      .sc-team strong{font-size:13px}
+    }
+    @media(max-width:380px){
+      .sc-main,.sc-top{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+      .sc-schedule-head .sc-view{margin-left:0}
+    }
+
+  </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
 
