@@ -63,7 +63,7 @@
     .sc-favorite .sc-fav-league{display:block;color:var(--muted);font-size:10px;letter-spacing:.8px;margin-top:4px}
     .sc-monogram{flex:none;display:grid;place-items:center;font-weight:850;font-size:11px;letter-spacing:-.4px;width:40px;height:40px;border:1px solid #ffffff25;border-radius:12px;background:var(--team-bg,#25374b);color:var(--team-ink,#f2f7ff)}
     .sc-favorite .sc-selected{position:absolute;right:7px;top:7px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-    .sc-settings,.sc-details{border:1px solid var(--line);border-radius:15px;background:#111b28;overflow:hidden}
+    .sc-settings{scroll-margin-top:100px}.sc-settings,.sc-details{border:1px solid var(--line);border-radius:15px;background:#111b28;overflow:hidden}
     .sc-settings>summary,.sc-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;color:#d9e5f3;font-size:13px;font-weight:650}
     summary::-webkit-details-marker{display:none}.sc-settings>summary::after,.sc-details>summary::after{content:"+";font-size:19px;color:var(--muted);font-weight:400;line-height:1}
     .sc-settings[open]>summary::after,.sc-details[open]>summary::after{content:"−"}
@@ -136,7 +136,7 @@
   <header class="sc-header">
     <div class="sc-top">
       <div class="sc-brand"><span class="sc-logo"><i data-lucide="tv-minimal-play"></i></span><div><h1>StreamCheck</h1><p>Sports broadcast finder</p></div></div>
-      <button id="syncNowBtn" class="sc-refresh" type="button" aria-label="Refresh schedules" title="Refresh schedules"><i id="syncNowIcon" data-lucide="refresh-cw"></i></button>
+      <div class="flex items-center gap-2"><button id="openSetupBtn" class="sc-refresh" type="button" aria-label="Open your setup" title="Your setup" aria-controls="setupPanel"><i data-lucide="settings-2"></i></button><button id="syncNowBtn" class="sc-refresh" type="button" aria-label="Refresh schedules" title="Refresh schedules"><i id="syncNowIcon" data-lucide="refresh-cw"></i></button></div>
     </div>
   </header>
   <main class="sc-main">
@@ -1825,6 +1825,11 @@
       });
     });
 
+    document.getElementById('openSetupBtn').addEventListener('click', () => {
+      const setup=document.getElementById('setupPanel');
+      setup.open=true;
+      setup.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    });
     document.getElementById('syncNowBtn').addEventListener('click', () => {
       fetchAllSchedules();
     });
