@@ -1,0 +1,35 @@
+{
+  "days": {
+    "2026-12-20": {
+      "fetchedAt": "2026-12-14T01:55:00Z",
+      "rows": [
+        {
+          "dayKey": "2026-12-20",
+          "network": "FOX",
+          "minute": 780,
+          "away": "CIN",
+          "home": "CAR",
+          "markets": [
+            "cincinnati",
+            "boston",
+            "dallas",
+            "denver"
+          ]
+        },
+        {
+          "dayKey": "2026-12-20",
+          "network": "FOX",
+          "minute": 780,
+          "away": "MIA",
+          "home": "GB",
+          "markets": [
+            "la",
+            "chicago",
+            "miami",
+            "san_francisco"
+          ]
+        }
+      ]
+    }
+  }
+}
