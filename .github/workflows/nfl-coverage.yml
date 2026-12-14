@@ -1,0 +1,30 @@
+name: Refresh NFL coverage cache
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    paths:
+      - '.github/workflows/nfl-coverage.yml'
+      - 'scripts/refresh_nfl_coverage.py'
+permissions:
+  contents: write
+concurrency:
+  group: nfl-coverage-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh public station listings
+        run: python3 scripts/refresh_nfl_coverage.py
+      - name: Commit cache if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nfl-coverage.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh NFL local broadcast assignments"
+          git push
