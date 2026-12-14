@@ -525,6 +525,8 @@
       miami: 'Miami', denver: 'Denver', san_francisco: 'San Francisco-Oakland-San Jose'
     };
     const COVERAGE_BASE = 'https://nflcoveragemaps.com/';
+    const COVERAGE_CACHE_URL = 'https://raw.githubusercontent.com/fzg6mycw2b-ux/Stream-Check/main/nfl-coverage.json';
+    const COVERAGE_MAX_AGE = 48 * 60 * 60 * 1000;
     const coverageDateFormat = new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/New_York', year: 'numeric', month: 'long', day: 'numeric',
       weekday: 'long', hour: 'numeric', minute: '2-digit', hourCycle: 'h23'
@@ -553,20 +555,24 @@
     // A dated, independently checked snapshot for the reported incident. Never reused for another date.
     const verifiedCoverage = [{ dayKey: '2026-12-13', network:'FOX', minute:780, away:'KC', home:'CIN', markets:['la','cincinnati','new_york','chicago','dallas','boston','miami','denver','san_francisco'], url: COVERAGE_BASE+'week-14/' },
       { dayKey:'2026-12-13', network:'FOX', minute:985, away:'LAR', home:'SF', markets:['la'], url:COVERAGE_BASE+'week-14/' },
-      { dayKey:'2026-12-13', network:'CBS', minute:965, away:'LAC', home:'LV', markets:['la'], url:COVERAGE_BASE+'week-14/' }];
+      { dayKey:'2026-12-13', network:'CBS', minute:965, away:'LAC', home:'LV', markets:['la'], url:COVERAGE_BASE+'week-14/' },
+      // Published early Week 15 listings checked Dec 13; expire rather than assuming they never change.
+      { dayKey:'2026-12-20', network:'FOX', minute:780, away:'CIN', home:'CAR', markets:['cincinnati','boston','dallas','denver'], checkedAt:'2026-12-14T01:55:00Z', url:COVERAGE_BASE+'week-15/' },
+      { dayKey:'2026-12-20', network:'FOX', minute:780, away:'MIA', home:'GB', markets:['la','chicago','miami','san_francisco'], checkedAt:'2026-12-14T01:55:00Z', url:COVERAGE_BASE+'week-15/' }];
     function lookupLocalCoverage(game, marketId) {
       const key = coverageKey(game, marketId);
       if (typeof localOverrides[key] === 'boolean') return { status: localOverrides[key] ? 'local' : 'out', source:'Your local TV guide confirmation' };
       const w = coverageWeek(game);
       if (!w) return { status:'unknown' };
       const live = liveCoverage.get(w.dayKey);
-      const rows = live || verifiedCoverage;
+      const rows = live || verifiedCoverage.filter(r => !r.checkedAt || (Date.now() - Date.parse(r.checkedAt) < COVERAGE_MAX_AGE));
+      const source = game.statusState === 'pre' ? 'NFL Coverage Maps (advance station listings; subject to change)' : 'NFL Coverage Maps (local station listings)';
       const matches = rows.filter(r => r.dayKey === w.dayKey && r.network === game.rightsNetwork && r.minute === w.minute && r.markets.includes(marketId));
       const exact = matches.find(r => r.away === game.away && r.home === game.home);
       const other = matches.find(r => r.away !== game.away || r.home !== game.home);
       if (exact && other) return { status:'unknown', url:w.url };
-      if (exact) return { status:'local', source:'NFL Coverage Maps (local station listings)', url:exact.url };
-      if (other) return { status:'out', source:'NFL Coverage Maps (local station listings)', url:other.url, other:`${TEAM_MAP[other.away].name} @ ${TEAM_MAP[other.home].name}` };
+      if (exact) return { status:'local', source, url:exact.url };
+      if (other) return { status:'out', source, url:other.url, other:`${TEAM_MAP[other.away].name} @ ${TEAM_MAP[other.home].name}` };
       return { status:'unknown', url:w.url };
     }
     // Parse only explicit matchup-to-market rows, not national network names or team geography.
@@ -604,16 +610,33 @@
       for (const game of games.filter(regionalGame)) {
         const w=coverageWeek(game); if (w) weeks.set(w.dayKey,w);
       }
-      await Promise.all([...weeks.values()].map(async w=>{
-        const controller=new AbortController();
-        const timer=setTimeout(()=>controller.abort(),4500);
+      const get = async (url, format) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6500);
         try {
-          const response=await fetch(w.url,{cache:'no-store',signal:controller.signal});
-          if (!response.ok) throw Error('Coverage unavailable');
-          const rows=parseCoveragePage(await response.text(),w);
-          if (rows.length) liveCoverage.set(w.dayKey,rows); else liveCoverage.delete(w.dayKey);
-        } catch (_) { liveCoverage.delete(w.dayKey); }
-        finally { clearTimeout(timer); }
+          const response = await fetch(url,{cache:'no-store',signal:controller.signal});
+          if (!response.ok) throw Error('Coverage HTTP '+response.status);
+          return await response[format]();
+        } finally { clearTimeout(timer); }
+      };
+      // Server-fetched assignments on GitHub avoid the source site's browser CORS restrictions.
+      const cached = get(COVERAGE_CACHE_URL+'?t='+Math.floor(Date.now()/300000),'json').catch(()=>null);
+      await Promise.all([...weeks.values()].map(async w=>{
+        let rows=[];
+        try { rows=parseCoveragePage(await get(w.url,'text'),w); } catch (_) {}
+        if (!rows.length) {
+          const day=(await cached)?.days?.[w.dayKey];
+          const age=Date.now()-Date.parse(day?.fetchedAt);
+          if (age>=0 && age<COVERAGE_MAX_AGE && Array.isArray(day?.rows)) {
+            rows=day.rows.filter(r=>r.dayKey===w.dayKey && ['FOX','CBS'].includes(r.network) &&
+              Number.isInteger(r.minute) && r.minute>=0 && r.minute<1440 &&
+              NFL_TEAMS.some(t=>t.id===r.away) && NFL_TEAMS.some(t=>t.id===r.home) &&
+              Array.isArray(r.markets) && r.markets.every(m=>Object.hasOwn(COVERAGE_MARKET_NAMES,m)))
+              .map(r=>({...r,url:w.url}));
+          }
+        }
+        if (rows.length) liveCoverage.set(w.dayKey,rows);
+        else liveCoverage.delete(w.dayKey);
       }));
     }
 
@@ -1602,7 +1625,7 @@
           const guide = res.coverage?.url || COVERAGE_BASE;
           verdictHtml = `<div class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3.5">
             <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">${regionalGame(game) ? 'Local Broadcast Unverified' : 'TV Assignment Pending'}</p>
-            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'This game may be on your local channel.' : 'The broadcast network is not confirmed yet.'}</p>
+            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'No current local station assignment was retrieved. It may not be published yet, or the coverage source may be unavailable.' : 'The NFL has not finalized the TV assignment yet. StreamCheck will recheck when the schedule refreshes.'}</p>
             ${res.missingUnlocks.length ? `<p class="mt-2 text-xs text-slate-300">Possible options: ${res.missingUnlocks.join(' · ')}</p>` : ''}
             ${regionalGame(game) ? `<a href="${guide}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-semibold text-amber-300 underline">Check local NFL coverage map</a>` : ''}
           </div>`;
@@ -1711,7 +1734,7 @@
           const guide = res.coverage?.url || COVERAGE_BASE;
           verdictHtml = `<div class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3.5">
             <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">${regionalGame(game) ? 'Local Broadcast Unverified' : 'TV Assignment Pending'}</p>
-            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'This game may be on your local channel.' : 'The broadcast network is not confirmed yet.'}</p>
+            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'No current local station assignment was retrieved. It may not be published yet, or the coverage source may be unavailable.' : 'The NFL has not finalized the TV assignment yet. StreamCheck will recheck when the schedule refreshes.'}</p>
             ${res.missingUnlocks.length ? `<p class="mt-2 text-xs text-slate-300">Possible options: ${res.missingUnlocks.join(' · ')}</p>` : ''}
             ${regionalGame(game) ? `<a href="${guide}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-semibold text-amber-300 underline">Check local NFL coverage map</a>` : ''}
           </div>`;
