@@ -476,7 +476,7 @@
       if (cachedLive) {
         const parsedLive = JSON.parse(cachedLive);
         if (parsedLive && Array.isArray(parsedLive.liveGames)) {
-          state.liveGames = parsedLive.liveGames;
+          state.liveGames = parsedLive.liveGames.map(g => g.league === 'NFL' && !(g.broadcastNames || []).length ? {...g,windowType:'NFL_TBD',rightsNetwork:null,competingWindowNote:'TV assignment pending'} : g);
           state.lastSyncedAt = parsedLive.lastSyncedAt || null;
           if (state.lastSyncedAt && state.liveGames.length > 0) state.syncStatus = 'cached';
         }
@@ -519,6 +519,104 @@
       return provider.carries.includes(channelCode);
     }
 
+    const COVERAGE_MARKET_NAMES = {
+      la: 'Los Angeles', cincinnati: 'Cincinnati', new_york: 'New York',
+      chicago: 'Chicago', dallas: 'Dallas-Fort Worth', boston: 'Boston',
+      miami: 'Miami', denver: 'Denver', san_francisco: 'San Francisco-Oakland-San Jose'
+    };
+    const COVERAGE_BASE = 'https://nflcoveragemaps.com/';
+    const coverageDateFormat = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: 'long', day: 'numeric',
+      weekday: 'long', hour: 'numeric', minute: '2-digit', hourCycle: 'h23'
+    });
+    function easternParts(utc) {
+      return Object.fromEntries(coverageDateFormat.formatToParts(new Date(utc)).map(p => [p.type,p.value]));
+    }
+    function coverageWeek(game) {
+      const p = easternParts(game.utc);
+      if (p.weekday !== 'Sunday') return null;
+      const date = new Date(Date.UTC(+p.year, new Date(`${p.month} 1, 2000`).getMonth(), +p.day));
+      const year = date.getUTCMonth() < 2 ? +p.year - 1 : +p.year;
+      const september = new Date(Date.UTC(year,8,1));
+      const firstMonday = 1 + (8-september.getUTCDay())%7;
+      const firstSunday = Date.UTC(year,8,firstMonday+6);
+      const week = Math.round((date.getTime()-firstSunday)/604800000)+1;
+      if (week < 1 || week > 18) return null;
+      return { year, week, date: `${p.month} ${+p.day}`, dayKey: date.toISOString().slice(0,10), minute: +p.hour*60 + +p.minute, url: `${COVERAGE_BASE}week-${week}/` };
+    }
+    const normCoverage = value => String(value || '').toLowerCase().replace(/[–—]/g,'-').replace(/[^a-z0-9]+/g,' ').trim();
+    const regionalGame = g => g.league === 'NFL' && /^REGIONAL_(FOX|CBS)$/.test(g.windowType);
+    function coverageKey(g, marketId) { return `${g.id}|${g.utc}|${g.rightsNetwork}|${marketId}`; }
+    let localOverrides = {};
+    try { localOverrides = JSON.parse(localStorage.getItem('streamcheck_local_coverage_v1') || '{}') || {}; } catch (_) {}
+    let liveCoverage = new Map();
+    // A dated, independently checked snapshot for the reported incident. Never reused for another date.
+    const verifiedCoverage = [{ dayKey: '2026-12-13', network:'FOX', minute:780, away:'KC', home:'CIN', markets:['la','cincinnati','new_york','chicago','dallas','boston','miami','denver','san_francisco'], url: COVERAGE_BASE+'week-14/' },
+      { dayKey:'2026-12-13', network:'FOX', minute:985, away:'LAR', home:'SF', markets:['la'], url:COVERAGE_BASE+'week-14/' },
+      { dayKey:'2026-12-13', network:'CBS', minute:965, away:'LAC', home:'LV', markets:['la'], url:COVERAGE_BASE+'week-14/' }];
+    function lookupLocalCoverage(game, marketId) {
+      const key = coverageKey(game, marketId);
+      if (typeof localOverrides[key] === 'boolean') return { status: localOverrides[key] ? 'local' : 'out', source:'Your local TV guide confirmation' };
+      const w = coverageWeek(game);
+      if (!w) return { status:'unknown' };
+      const live = liveCoverage.get(w.dayKey);
+      const rows = live || verifiedCoverage;
+      const matches = rows.filter(r => r.dayKey === w.dayKey && r.network === game.rightsNetwork && r.minute === w.minute && r.markets.includes(marketId));
+      const exact = matches.find(r => r.away === game.away && r.home === game.home);
+      const other = matches.find(r => r.away !== game.away || r.home !== game.home);
+      if (exact && other) return { status:'unknown', url:w.url };
+      if (exact) return { status:'local', source:'NFL Coverage Maps (local station listings)', url:exact.url };
+      if (other) return { status:'out', source:'NFL Coverage Maps (local station listings)', url:other.url, other:`${TEAM_MAP[other.away].name} @ ${TEAM_MAP[other.home].name}` };
+      return { status:'unknown', url:w.url };
+    }
+    // Parse only explicit matchup-to-market rows, not national network names or team geography.
+    function parseCoveragePage(html, week) {
+      const doc = new DOMParser().parseFromString(html,'text/html');
+      doc.querySelectorAll('script,style,noscript,svg').forEach(el => el.remove());
+      doc.querySelectorAll('p,div,li,h1,h2,h3,h4,section,summary,br').forEach(el => { el.prepend(' '); el.append(' '); });
+      const text = doc.body.textContent.replace(/\s+/g,' ');
+      if (!new RegExp(`Sunday,?\\s+${week.date}\\b`,'i').test(text) || !new RegExp(`\\b${week.year}\\b`).test(doc.title)) return [];
+      const headings = [...text.matchAll(/Every market, by game\s*\(\s*(FOX|CBS),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*ET\s*\)/gi)];
+      const rows = [];
+      const teams = new Map(NFL_TEAMS.map(t => [normCoverage(t.name), t.id]));
+      for (let i=0;i<headings.length;i++) {
+        const h=headings[i];
+        const section=text.slice(h.index+h[0].length, headings[i+1]?.index ?? text.length);
+        const minute=(+h[2]%12+(h[4].toUpperCase()==='PM'?12:0))*60 + +h[3];
+        const teamPattern = NFL_TEAMS.map(t=>t.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+        const games=[...section.matchAll(new RegExp(`(${teamPattern})\\s+at\\s+(${teamPattern})\\s*\\(\\d+\\)\\s*:`, 'gi'))];
+        for (let j=0;j<games.length;j++) {
+          const m=games[j];
+          const away=teams.get(normCoverage(m[1]));
+          const home=teams.get(normCoverage(m[2]));
+          if (!away || !home) continue;
+          const marketText=section.slice(m.index+m[0].length,games[j+1]?.index ?? section.length);
+          const list=marketText.split(/\.(?=\s|$)(?!\s*(?:Paul|Louis|Joseph)\b)/)[0];
+          const marketNames=new Set(list.split(',').map(normCoverage));
+          const markets=Object.entries(COVERAGE_MARKET_NAMES).filter(([id,name])=>marketNames.has(normCoverage(name))).map(([id])=>id);
+          if (markets.length) rows.push({dayKey:week.dayKey,network:h[1].toUpperCase(),minute,away,home,markets,url:week.url});
+        }
+      }
+      return rows;
+    }
+    async function refreshLocalCoverage(games) {
+      const weeks=new Map();
+      for (const game of games.filter(regionalGame)) {
+        const w=coverageWeek(game); if (w) weeks.set(w.dayKey,w);
+      }
+      await Promise.all([...weeks.values()].map(async w=>{
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),4500);
+        try {
+          const response=await fetch(w.url,{cache:'no-store',signal:controller.signal});
+          if (!response.ok) throw Error('Coverage unavailable');
+          const rows=parseCoveragePage(await response.text(),w);
+          if (rows.length) liveCoverage.set(w.dayKey,rows); else liveCoverage.delete(w.dayKey);
+        } catch (_) { liveCoverage.delete(w.dayKey); }
+        finally { clearTimeout(timer); }
+      }));
+    }
+
     function evaluateGame(game, marketId, activeSet) {
       const market = MARKETS[marketId];
       const awayTeam = TEAM_MAP[game.away];
@@ -527,9 +625,12 @@
 
       const availableWays = []; // { provider, channelLabel, qualityNote, rank }
       const rightsTraps = [];   // { provider, reason }
-      const missingUnlocks = []; // suggestions if Buff fallback triggers
+      const missingUnlocks = [];
+      let uncertain = false;
+      let coverage = null;
 
       if (game.league === 'NFL') {
+        if (game.windowType === 'NFL_TBD' || !(game.broadcastNames || []).length) uncertain = true;
         const isHomeOrAwayLocal =
           market.localNflTeams.includes(game.away) || market.localNflTeams.includes(game.home);
 
@@ -537,9 +638,10 @@
           const net = game.rightsNetwork; // 'CBS' or 'FOX'
           const localStreamCode = net === 'CBS' ? 'CBS_LOCAL' : 'FOX_LOCAL';
           const affiliateName = market.affiliates[net];
-          const isAiringLocally = game.airedInMarkets.includes(marketId);
+          coverage = lookupLocalCoverage(game, marketId);
+          if (!(game.broadcastNames || []).some(n => normCoverage(n) === net.toLowerCase())) coverage = {status:'unknown',url:coverage.url};
 
-          if (isAiringLocally) {
+          if (coverage.status === 'local') {
             // Local CBS/FOX airs it!
             for (const p of ownedProviders) {
               if (providerHasChannel(p, net) || providerHasChannel(p, localStreamCode)) {
@@ -566,9 +668,8 @@
             if (availableWays.length === 0) {
               missingUnlocks.push(`An HD Antenna, ${net === 'CBS' ? 'Paramount+' : 'FOX One'}, YouTube TV, Hulu, Fubo, or DirecTV (${affiliateName})`);
             }
-          } else {
-            // NOT airing locally! Regional override trap!
-            const overrideMsg = game.overriddenByInMarket[marketId] || `${affiliateName} is airing a different ${net} game in this time slot.`;
+          } else if (coverage.status === 'out') {
+            const overrideMsg = coverage.other ? `${affiliateName} is listed for ${coverage.other} instead` : `your local guide confirms ${affiliateName} is not airing this game`;
             for (const p of ownedProviders) {
               if (p.id === 'sunday_ticket') {
                 availableWays.push({
@@ -591,6 +692,13 @@
             }
             if (availableWays.length === 0) {
               missingUnlocks.push(`NFL Sunday Ticket (or being in ${TEAM_MAP[game.away].homeMarket === 'cincinnati' ? 'Cincinnati' : 'the home/away'} TV market)`);
+            }
+          } else {
+            uncertain = true;
+            for (const p of ownedProviders) {
+              if (providerHasChannel(p, net) || providerHasChannel(p, localStreamCode)) missingUnlocks.push(`${p.name} — ${net} (${affiliateName}) if carried locally`);
+              else if (p.id === 'nfl_plus') missingUnlocks.push('NFL+ (phone/tablet) if carried locally');
+              else if (p.id === 'sunday_ticket') missingUnlocks.push('NFL Sunday Ticket if not carried locally');
             }
           }
         } else if (game.windowType === 'NATIONAL_PRIME') {
@@ -811,7 +919,9 @@
         alternates: availableWays.slice(1),
         rightsTraps,
         missingUnlocks,
-        isBuff: availableWays.length === 0
+        uncertain: uncertain && availableWays.length === 0,
+        coverage,
+        isBuff: !uncertain && availableWays.length === 0
       };
     }
 
@@ -947,28 +1057,24 @@
           rightsNetwork = 'NBC';
         } else if (has('FOX')) {
           const dt = new Date(utc);
-          const day = dt.getUTCDay();
-          const isStandalone = day !== 0 && day !== 6;
+          const day = easternParts(utc).weekday;
+          const isStandalone = day !== 'Sunday' && day !== 'Saturday';
           windowType = isStandalone ? 'NATIONAL_FOX' : 'REGIONAL_FOX';
           rightsNetwork = 'FOX';
         } else if (has('CBS')) {
           windowType = 'REGIONAL_CBS';
           rightsNetwork = 'CBS';
         } else {
-          const net = awayTeam?.conf === 'AFC' ? 'CBS' : 'FOX';
-          windowType = net === 'CBS' ? 'REGIONAL_CBS' : 'REGIONAL_FOX';
-          rightsNetwork = net;
+          windowType = 'NFL_TBD';
+          rightsNetwork = null;
         }
 
-        const defaultAired = [awayTeam?.homeMarket, homeTeam?.homeMarket].filter(Boolean);
         return {
           windowType,
           rightsNetwork,
-          airedInMarkets: windowType.startsWith('REGIONAL_') ? defaultAired : undefined,
-          overriddenByInMarket: {},
           competingWindowNote: broadcastInfo.names.length > 0
             ? `Broadcasts: ${broadcastInfo.names.join(', ')}`
-            : `Projected ${rightsNetwork} window (TV assignment pending)`
+            : 'TV assignment pending'
         };
       } else {
         const awayRsn = awayTeam?.rsn || null;
@@ -1211,6 +1317,8 @@
         state.lastSyncedAt = Date.now();
         state.syncStatus = 'live';
         saveLiveCache();
+        renderGames();
+        await refreshLocalCoverage(merged);
       } catch (err) {
         state.lastSyncError = err?.message || 'Network request failed';
         state.syncStatus = state.liveGames.length > 0 ? 'cached' : 'offline';
@@ -1397,14 +1505,38 @@
       `;
     }
 
+    function renderCoverageDetails(game, res) {
+      if (!regionalGame(game) || !res.coverage) return '';
+      const key = coverageKey(game,state.marketId);
+      const source = res.coverage.source;
+      const url = res.coverage.url;
+      return `<div class="rounded-lg border border-slate-700 p-2.5 text-xs text-slate-300">
+        ${source ? `<p><span class="font-semibold">Local coverage:</span> ${source}${url ? ` · <a class="underline text-sky-300" href="${url}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</p>` : '<p>ESPN lists the network, not which local affiliate carries this game. Coverage data may be pending or inaccessible.</p>'}
+        <p class="mt-2 text-slate-400">If you checked your TV guide:</p>
+        <div class="mt-1 flex flex-wrap gap-2">
+          <button type="button" data-local-game="${game.id}" data-local-choice="yes" class="rounded border border-emerald-700 px-2 py-1 text-emerald-300">Airing here</button>
+          <button type="button" data-local-game="${game.id}" data-local-choice="no" class="rounded border border-slate-600 px-2 py-1">Not airing here</button>
+          ${Object.prototype.hasOwnProperty.call(localOverrides,key) ? `<button type="button" data-local-game="${game.id}" data-local-choice="reset" class="rounded border border-slate-600 px-2 py-1">Undo confirmation</button>` : ''}
+        </div></div>`;
+    }
+    document.getElementById('gamesContainer').addEventListener('click',e=>{
+      const button=e.target.closest('[data-local-game]'); if(!button) return;
+      const game=state.liveGames.find(g=>g.id===button.dataset.localGame); if(!game || !regionalGame(game)) return;
+      const key=coverageKey(game,state.marketId);
+      if(button.dataset.localChoice==='reset') delete localOverrides[key];
+      else localOverrides[key]=button.dataset.localChoice==='yes';
+      try{localStorage.setItem('streamcheck_local_coverage_v1',JSON.stringify(localOverrides));}catch(_){}
+      renderGames();
+    });
     function renderGames() {
       const market = MARKETS[state.marketId];
       const games = getGamesForTeamSelection(state.selectedTeamId);
       const evaluated = games.map(g => ({ game: g, res: evaluateGame(g, state.marketId, state.activeProviders) }));
 
       const totalCount = evaluated.length;
-      const watchableCount = evaluated.filter(x => !x.res.isBuff).length;
-      const conflictCount = evaluated.filter(x => x.res.rightsTraps.length > 0 || (x.game.scheduleConflicts && x.game.scheduleConflicts.length > 0)).length;
+      const watchableCount = evaluated.filter(x => x.res.ideal && !x.res.uncertain).length;
+      const unknownCount = evaluated.filter(x => x.res.uncertain).length;
+      const conflictCount = evaluated.filter(x => x.res.rightsTraps.length > 0).length;
       const buffCount = evaluated.filter(x => x.res.isBuff).length;
 
       // Summary Strip
@@ -1422,8 +1554,8 @@
           <p class="mt-0.5 text-xl font-bold text-amber-400">${conflictCount}</p>
         </div>
         <div class="rounded-xl border border-rose-900/50 bg-rose-950/20 px-3.5 py-2.5">
-          <p class="text-[11px] font-medium text-rose-300/80">"Watch on Buff" Needed</p>
-          <p class="mt-0.5 text-xl font-bold text-rose-400">${buffCount}</p>
+          <p class="text-[11px] font-medium text-rose-300/80">No Matching Service</p>
+          <p class="mt-0.5 text-xl font-bold text-rose-400">${buffCount}${unknownCount ? ` <span class="text-xs font-medium text-amber-300">· ${unknownCount} unverified</span>` : ''}</p>
         </div>
       `;
 
@@ -1432,7 +1564,7 @@
         : (TEAM_MAP[state.selectedTeamId]?.name || 'Selected Team');
       document.getElementById('scheduleHeading').textContent = `${teamTitle} — Broadcast Check`;
       document.getElementById('scheduleSubheading').textContent =
-        `Checking actual local feeds in ${market.name} across ${state.activeProviders.size} selected provider${state.activeProviders.size === 1 ? '' : 's'}.`;
+        `Checking broadcast rights and available local listings in ${market.name} across ${state.activeProviders.size} selected provider${state.activeProviders.size === 1 ? '' : 's'}.`;
 
       const visible = evaluated;
 
@@ -1466,14 +1598,22 @@
           : 'bg-orange-500/15 text-orange-300 border-orange-500/30';
 
         let verdictHtml = '';
-        if (res.isBuff) {
+        if (res.uncertain) {
+          const guide = res.coverage?.url || COVERAGE_BASE;
+          verdictHtml = `<div class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">${regionalGame(game) ? 'Local Broadcast Unverified' : 'TV Assignment Pending'}</p>
+            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'This game may be on your local channel.' : 'The broadcast network is not confirmed yet.'}</p>
+            ${res.missingUnlocks.length ? `<p class="mt-2 text-xs text-slate-300">Possible options: ${res.missingUnlocks.join(' · ')}</p>` : ''}
+            ${regionalGame(game) ? `<a href="${guide}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-semibold text-amber-300 underline">Check local NFL coverage map</a>` : ''}
+          </div>`;
+        } else if (res.isBuff) {
           verdictHtml = `
             <div class="rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-950/70 to-amber-950/40 p-3.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">No Matching Official Broadcast</p>
                   <p class="mt-0.5 text-sm font-bold text-white">
-                    The way you’ll need to watch is: <span class="ml-1 inline-block rounded-md bg-rose-500 px-2 py-0.5 text-xs font-extrabold tracking-wide text-white">Watch on Buff</span>
+                    None of your selected services match the known broadcast.
                   </p>
                 </div>
               </div>
@@ -1521,7 +1661,7 @@
           ? `<div class="rounded-xl border border-orange-500/35 bg-orange-950/25 p-2.5 text-xs">
               <p class="mb-1 flex items-center gap-1.5 font-semibold text-orange-300">
                 <i data-lucide="clock" class="h-3.5 w-3.5"></i>
-                <span>Broadcast Overlap / Shared Network Conflict</span>
+                <span>Schedule Overlap (Not a Blackout)</span>
               </p>
               <ul class="space-y-0.5 text-orange-100/90">
                 ${game.scheduleConflicts.map(c => `<li><span class="font-semibold">${c.label}:</span> ${c.detail}</li>`).join('')}
@@ -1549,6 +1689,7 @@
             <div class="space-y-2.5">
               ${networksHtml}
               ${verdictHtml}
+            ${renderCoverageDetails(game, res)}
               ${overlapHtml}
               ${trapsHtml}
               ${contextNote}
@@ -1566,14 +1707,22 @@
           : 'bg-orange-500/15 text-orange-300 border-orange-500/30';
 
         let verdictHtml = '';
-        if (res.isBuff) {
+        if (res.uncertain) {
+          const guide = res.coverage?.url || COVERAGE_BASE;
+          verdictHtml = `<div class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">${regionalGame(game) ? 'Local Broadcast Unverified' : 'TV Assignment Pending'}</p>
+            <p class="mt-1 text-sm font-bold text-white">${regionalGame(game) ? 'This game may be on your local channel.' : 'The broadcast network is not confirmed yet.'}</p>
+            ${res.missingUnlocks.length ? `<p class="mt-2 text-xs text-slate-300">Possible options: ${res.missingUnlocks.join(' · ')}</p>` : ''}
+            ${regionalGame(game) ? `<a href="${guide}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-semibold text-amber-300 underline">Check local NFL coverage map</a>` : ''}
+          </div>`;
+        } else if (res.isBuff) {
           verdictHtml = `
             <div class="rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-950/70 to-amber-950/40 p-3.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">No Matching Official Broadcast</p>
                   <p class="mt-0.5 text-sm font-bold text-white">
-                    The way you’ll need to watch is: <span class="ml-1 inline-block rounded-md bg-rose-500 px-2 py-0.5 text-xs font-extrabold tracking-wide text-white">Watch on Buff</span>
+                    None of your selected services match the known broadcast.
                   </p>
                 </div>
               </div>
@@ -1621,7 +1770,7 @@
           ? `<div class="rounded-xl border border-orange-500/35 bg-orange-950/25 p-2.5 text-xs">
               <p class="mb-1 flex items-center gap-1.5 font-semibold text-orange-300">
                 <i data-lucide="clock" class="h-3.5 w-3.5"></i>
-                <span>Broadcast Overlap / Shared Network Conflict</span>
+                <span>Schedule Overlap (Not a Blackout)</span>
               </p>
               <ul class="space-y-0.5 text-orange-100/90">
                 ${game.scheduleConflicts.map(c => `<li><span class="font-semibold">${c.label}:</span> ${c.detail}</li>`).join('')}
@@ -1648,6 +1797,7 @@
           <div class="space-y-2.5">
             ${networksHtml}
             ${verdictHtml}
+            ${renderCoverageDetails(game, res)}
             ${overlapHtml}
             ${trapsHtml}
             ${contextNote}
@@ -1717,7 +1867,7 @@
             const isCur = i === idx;
             const dotColor = isCur
               ? 'w-5 bg-amber-400'
-              : (item.res.isBuff ? 'w-2 bg-rose-500/50 hover:bg-rose-400' : 'w-2 bg-emerald-500/50 hover:bg-emerald-400');
+              : (item.res.uncertain ? 'w-2 bg-amber-500/50 hover:bg-amber-400' : item.res.isBuff ? 'w-2 bg-rose-500/50 hover:bg-rose-400' : 'w-2 bg-emerald-500/50 hover:bg-emerald-400');
             return `<button type="button" data-slide-dot="${i}" aria-label="Go to game ${i + 1}" class="h-2 rounded-full transition-all ${dotColor}"></button>`;
           }).join('');
 
