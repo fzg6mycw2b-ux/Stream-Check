@@ -180,6 +180,12 @@
       .sc-schedule-head .sc-view{margin-left:0}
     }
 
+  
+    .sc-other-team{position:relative;display:flex;align-items:center;margin-top:12px;min-width:0;width:100%}
+    .sc-other-team>svg,.sc-other-team>i{position:absolute;left:12px;width:16px;height:16px;color:var(--muted);pointer-events:none;z-index:1}
+    .sc-other-team #teamSelect{min-height:42px;width:100%;max-width:100%;min-width:0;padding:8px 10px 8px 36px;border-radius:11px;background:#111b28;color:#c5d3e3;font-size:16px;line-height:1.25}
+    .sc-other-team #teamSelect[data-other-active="true"]{border-color:var(--accent);color:var(--ink)}
+    #quickTeamBar{margin-top:9px}
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
@@ -193,6 +199,10 @@
   <main class="sc-main">
     <section class="sc-overview">
       <div class="sc-intro"><div><div class="sc-kicker">Your game day</div><h2>Never miss a game.</h2><p>Find out where to watch your teams.</p></div><div class="sc-market"><i data-lucide="map-pin"></i><span id="marketBadge"></span></div></div>
+      <div class="sc-other-team">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <select id="teamSelect" aria-label="Choose any NFL or NBA team"></select>
+      </div>
       <div id="quickTeamBar" aria-label="Favorite teams"></div>
     </section>
     <section id="summaryStrip" class="sc-summary" aria-label="Broadcast availability summary"></section>
@@ -211,7 +221,6 @@
       <summary><span class="flex items-center gap-2"><i data-lucide="sliders-horizontal" class="h-4 w-4 text-sky-300"></i> Your setup</span><span id="setupCount" class="text-xs font-normal text-slate-400 ml-auto"></span></summary>
       <div class="sc-settings-body">
         <div><h3 class="sc-setting-title">Location &amp; TV market</h3><div class="sc-controls"><div class="sc-zip"><input id="zipInput" type="text" maxlength="5" inputmode="numeric" placeholder="ZIP code" aria-label="ZIP code"/><button id="zipApplyBtn" type="button">Set</button></div><select id="marketSelect" class="sc-select" aria-label="TV market"></select></div><div id="marketInfoBox" class="mt-3 text-xs text-slate-400 leading-relaxed"></div></div>
-        <div><h3 class="sc-setting-title">Other teams</h3><div class="grid grid-cols-2 gap-2 mb-2" role="tablist" aria-label="League"><button type="button" data-league="NFL" class="league-tab">NFL</button><button type="button" data-league="NBA" class="league-tab">NBA</button></div><select id="teamSelect" aria-label="Select another team"></select></div>
         <div><div class="flex items-center justify-between gap-2 mb-2"><h3 class="sc-setting-title !mb-0">Your subscriptions</h3><button type="button" id="clearProvidersBtn" class="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300">Clear all</button></div><p class="mb-2 text-xs text-slate-400">Live TV, cable &amp; antenna</p><div id="liveProvidersGrid" class="flex flex-wrap gap-2"></div><p class="mt-4 mb-2 text-xs text-slate-400">Streaming &amp; sports add-ons</p><div id="streamProvidersGrid" class="flex flex-wrap gap-2"></div></div>
       </div>
     </details>
@@ -1459,34 +1468,14 @@
         return '<button type="button" data-quick-team="'+item.id+'" aria-pressed="'+active+'" class="sc-favorite">'+teamMonogram(TEAM_MAP[item.id])+'<span><span class="sc-fav-name">'+(item.id==='LAL'?'Lakers':'Bengals')+'</span><span class="sc-fav-league">'+item.badge+' · Favorite</span></span>'+(active?'<span class="sc-selected"></span>':'')+'</button>';
       }).join('');
 
-      document.querySelectorAll('.league-tab').forEach(btn => {
-        const isCurrent = btn.dataset.league === state.leagueFilter;
-        btn.setAttribute('aria-selected',String(isCurrent));
-        btn.className = `league-tab w-full rounded-lg border px-3 py-2 text-center text-xs font-semibold transition ${
-          isCurrent
-            ? 'border-amber-500 bg-amber-500/15 text-amber-300 shadow-sm shadow-amber-500/10'
-            : 'border-slate-700/80 bg-surface-800 text-slate-300 hover:border-slate-600 hover:text-white'
-        }`;
-      });
-
       const teamSelect = document.getElementById('teamSelect');
-      if (!state.leagueFilter) {
-        teamSelect.disabled = true;
-        teamSelect.classList.add('opacity-60', 'cursor-not-allowed');
-        teamSelect.innerHTML = '<option value="" selected disabled>Select team...</option>';
-      } else {
-        teamSelect.disabled = false;
-        teamSelect.classList.remove('opacity-60', 'cursor-not-allowed');
-        const filteredTeams = ALL_TEAMS.filter(t => t.league === state.leagueFilter)
-          .sort((a, b) => a.name.localeCompare(b.name));
-
-        const isTeamInCurrentLeague = filteredTeams.some(t => t.id === state.otherSelectedTeamId);
-        let optionsHtml = `<option value="" ${!isTeamInCurrentLeague ? 'selected' : ''} disabled>Select ${state.leagueFilter} team...</option>`;
-        optionsHtml += filteredTeams
-          .map(t => `<option value="${t.id}" ${state.otherSelectedTeamId === t.id ? 'selected' : ''}>${t.name}</option>`)
-          .join('');
-        teamSelect.innerHTML = optionsHtml;
-      }
+      const selected = TEAM_MAP[state.selectedTeamId] && !['LAL','CIN'].includes(state.selectedTeamId) ? state.selectedTeamId : '';
+      teamSelect.dataset.otherActive = String(Boolean(selected));
+      teamSelect.innerHTML = '<option value="" disabled'+(!selected?' selected':'')+'>Other teams · NFL / NBA</option>' +
+        ['NFL','NBA'].map(league => '<optgroup label="'+league+'">'+
+          ALL_TEAMS.filter(t=>t.league===league).sort((a,b)=>a.name.localeCompare(b.name))
+          .map(t=>'<option value="'+t.id+'"'+(selected===t.id?' selected':'')+'>'+t.name+'</option>').join('')+'</optgroup>').join('');
+      teamSelect.value=selected;
     }
 
     function renderProviders() {
@@ -1829,19 +1818,12 @@
 
     });
 
-    document.querySelectorAll('.league-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.leagueFilter = btn.dataset.league;
-        state.otherSelectedTeamId = null;
-        saveState();
-        renderTeams();
-      });
-    });
-
     document.getElementById('teamSelect').addEventListener('change', e => {
-      if (!e.target.value) return;
-      state.selectedTeamId = e.target.value;
-      state.otherSelectedTeamId = e.target.value;
+      const team=TEAM_MAP[e.target.value];
+      if (!team) return;
+      state.selectedTeamId = team.id;
+      state.leagueFilter = ['LAL','CIN'].includes(team.id) ? null : team.league;
+      state.otherSelectedTeamId = state.leagueFilter ? team.id : null;
       state.currentSlideIndex = 0;
       saveState();
       renderAll();
