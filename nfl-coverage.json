@@ -96,7 +96,7 @@
       ]
     },
     "2026-12-20": {
-      "fetchedAt": "2026-12-15T13:57:23.192732+00:00",
+      "fetchedAt": "2026-12-15T19:43:51.185253+00:00",
       "rows": [
         {
           "away": "CIN",
@@ -106,7 +106,8 @@
             "cincinnati",
             "dallas",
             "boston",
-            "denver"
+            "denver",
+            "san_francisco"
           ],
           "minute": 780,
           "network": "FOX"
@@ -118,8 +119,7 @@
           "markets": [
             "la",
             "chicago",
-            "miami",
-            "san_francisco"
+            "miami"
           ],
           "minute": 780,
           "network": "FOX"
@@ -191,7 +191,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-15T13:57:23.192732+00:00",
+      "fetchedAt": "2026-12-15T19:43:51.185253+00:00",
       "rows": [
         {
           "away": "TEN",
