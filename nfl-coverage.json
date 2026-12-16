@@ -96,7 +96,7 @@
       ]
     },
     "2026-12-20": {
-      "fetchedAt": "2026-12-16T01:26:59.849145+00:00",
+      "fetchedAt": "2026-12-16T07:15:41.693460+00:00",
       "rows": [
         {
           "away": "CIN",
@@ -191,7 +191,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-16T01:26:59.849145+00:00",
+      "fetchedAt": "2026-12-16T07:15:41.693460+00:00",
       "rows": [
         {
           "away": "TEN",
@@ -199,8 +199,7 @@
           "home": "LV",
           "markets": [
             "la",
-            "cincinnati",
-            "denver"
+            "cincinnati"
           ],
           "minute": 965,
           "network": "FOX"
@@ -211,7 +210,18 @@
           "home": "BAL",
           "markets": [
             "cincinnati",
-            "denver"
+            "denver",
+            "san_francisco"
+          ],
+          "minute": 780,
+          "network": "CBS"
+        },
+        {
+          "away": "NE",
+          "dayKey": "2026-12-27",
+          "home": "NYJ",
+          "markets": [
+            "miami"
           ],
           "minute": 780,
           "network": "CBS"
