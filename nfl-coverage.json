@@ -96,7 +96,7 @@
       ]
     },
     "2026-12-20": {
-      "fetchedAt": "2026-12-16T07:15:41.693460+00:00",
+      "fetchedAt": "2026-12-16T13:13:27.605273+00:00",
       "rows": [
         {
           "away": "CIN",
@@ -191,7 +191,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-16T07:15:41.693460+00:00",
+      "fetchedAt": "2026-12-16T13:13:27.605273+00:00",
       "rows": [
         {
           "away": "TEN",
@@ -209,7 +209,10 @@
           "dayKey": "2026-12-27",
           "home": "BAL",
           "markets": [
+            "la",
             "cincinnati",
+            "chicago",
+            "dallas",
             "denver",
             "san_francisco"
           ],
@@ -221,6 +224,8 @@
           "dayKey": "2026-12-27",
           "home": "NYJ",
           "markets": [
+            "new_york",
+            "boston",
             "miami"
           ],
           "minute": 780,
