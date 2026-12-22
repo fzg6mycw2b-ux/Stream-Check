@@ -1,102 +1,7 @@
 {
   "days": {
-    "2026-12-13": {
-      "fetchedAt": "2026-12-15T01:57:16.808029+00:00",
-      "rows": [
-        {
-          "away": "KC",
-          "dayKey": "2026-12-13",
-          "home": "CIN",
-          "markets": [
-            "la",
-            "cincinnati",
-            "new_york",
-            "chicago",
-            "dallas",
-            "boston",
-            "miami",
-            "denver",
-            "san_francisco"
-          ],
-          "minute": 780,
-          "network": "FOX"
-        },
-        {
-          "away": "LAR",
-          "dayKey": "2026-12-13",
-          "home": "SF",
-          "markets": [
-            "la",
-            "cincinnati",
-            "chicago",
-            "dallas",
-            "denver",
-            "san_francisco"
-          ],
-          "minute": 985,
-          "network": "FOX"
-        },
-        {
-          "away": "NYG",
-          "dayKey": "2026-12-13",
-          "home": "SEA",
-          "markets": [
-            "new_york",
-            "boston",
-            "miami"
-          ],
-          "minute": 985,
-          "network": "FOX"
-        },
-        {
-          "away": "HOU",
-          "dayKey": "2026-12-13",
-          "home": "WAS",
-          "markets": [
-            "dallas",
-            "san_francisco"
-          ],
-          "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "DEN",
-          "dayKey": "2026-12-13",
-          "home": "NYJ",
-          "markets": [
-            "new_york",
-            "boston",
-            "denver"
-          ],
-          "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "CHI",
-          "dayKey": "2026-12-13",
-          "home": "MIA",
-          "markets": [
-            "chicago",
-            "miami"
-          ],
-          "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "LAC",
-          "dayKey": "2026-12-13",
-          "home": "LV",
-          "markets": [
-            "la",
-            "cincinnati"
-          ],
-          "minute": 965,
-          "network": "CBS"
-        }
-      ]
-    },
     "2026-12-20": {
-      "fetchedAt": "2026-12-21T19:02:01.198118+00:00",
+      "fetchedAt": "2026-12-22T01:19:51.086024+00:00",
       "rows": [
         {
           "away": "CIN",
@@ -191,7 +96,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-21T19:02:01.198118+00:00",
+      "fetchedAt": "2026-12-22T01:19:51.086024+00:00",
       "rows": [
         {
           "away": "CAR",
@@ -268,7 +173,7 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-21T19:02:01.198118+00:00",
+      "fetchedAt": "2026-12-22T01:19:51.086024+00:00",
       "rows": [
         {
           "away": "DET",
