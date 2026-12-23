@@ -96,7 +96,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-23T07:23:46.950096+00:00",
+      "fetchedAt": "2026-12-23T13:16:13.449986+00:00",
       "rows": [
         {
           "away": "CAR",
@@ -182,17 +182,80 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-23T07:23:46.950096+00:00",
+      "fetchedAt": "2026-12-23T13:16:13.449986+00:00",
       "rows": [
+        {
+          "away": "NYG",
+          "dayKey": "2027-01-03",
+          "home": "DAL",
+          "markets": [
+            "new_york",
+            "chicago",
+            "dallas",
+            "boston",
+            "miami",
+            "denver",
+            "san_francisco"
+          ],
+          "minute": 780,
+          "network": "FOX"
+        },
+        {
+          "away": "IND_NFL",
+          "dayKey": "2027-01-03",
+          "home": "CLE",
+          "markets": [
+            "cincinnati"
+          ],
+          "minute": 780,
+          "network": "FOX"
+        },
+        {
+          "away": "LAR",
+          "dayKey": "2027-01-03",
+          "home": "TB",
+          "markets": [
+            "la"
+          ],
+          "minute": 780,
+          "network": "FOX"
+        },
         {
           "away": "DET",
           "dayKey": "2027-01-03",
           "home": "CHI",
           "markets": [
-            "chicago"
+            "la",
+            "cincinnati",
+            "new_york",
+            "chicago",
+            "dallas",
+            "boston",
+            "miami",
+            "denver"
           ],
           "minute": 985,
           "network": "FOX"
+        },
+        {
+          "away": "PHI",
+          "dayKey": "2027-01-03",
+          "home": "SF",
+          "markets": [
+            "san_francisco"
+          ],
+          "minute": 985,
+          "network": "FOX"
+        },
+        {
+          "away": "SEA",
+          "dayKey": "2027-01-03",
+          "home": "CAR",
+          "markets": [
+            "dallas"
+          ],
+          "minute": 780,
+          "network": "CBS"
         },
         {
           "away": "PIT",
@@ -221,6 +284,7 @@
           "home": "MIA",
           "markets": [
             "boston",
+            "miami",
             "denver"
           ],
           "minute": 780,
