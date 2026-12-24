@@ -96,7 +96,7 @@
       ]
     },
     "2026-12-27": {
-      "fetchedAt": "2026-12-24T01:20:13.601603+00:00",
+      "fetchedAt": "2026-12-24T07:24:38.859002+00:00",
       "rows": [
         {
           "away": "CAR",
@@ -182,7 +182,7 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-24T01:20:13.601603+00:00",
+      "fetchedAt": "2026-12-24T07:24:38.859002+00:00",
       "rows": [
         {
           "away": "NYG",
@@ -248,6 +248,17 @@
           "network": "FOX"
         },
         {
+          "away": "SEA",
+          "dayKey": "2027-01-03",
+          "home": "CAR",
+          "markets": [
+            "dallas",
+            "san_francisco"
+          ],
+          "minute": 780,
+          "network": "CBS"
+        },
+        {
           "away": "PIT",
           "dayKey": "2027-01-03",
           "home": "TEN",
@@ -285,9 +296,7 @@
           "dayKey": "2027-01-03",
           "home": "ARI",
           "markets": [
-            "la",
-            "dallas",
-            "san_francisco"
+            "la"
           ],
           "minute": 965,
           "network": "CBS"
