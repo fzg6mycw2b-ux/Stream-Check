@@ -358,7 +358,10 @@
       { id: 'hulu_live', name: 'Hulu + Live TV', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC', 'ESPN', 'NFL_NET'], note: 'No NBA TV, no Spectrum SportsNet' },
       { id: 'fubo', name: 'Fubo', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC', 'ESPN', 'NBA_TV', 'NFL_NET', 'Spectrum SportsNet', 'FanDuel Sports SoCal', 'FanDuel Sports Sun', 'FanDuel Sports Indiana', 'Altitude Sports', 'NBC Sports Boston', 'NBC Sports Bay Area'], note: 'Carries Spectrum SportsNet in LA' },
       { id: 'directv_stream', name: 'DirecTV Stream', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC', 'ESPN', 'NBA_TV', 'NFL_NET', 'Spectrum SportsNet', 'FanDuel Sports SoCal', 'FanDuel Sports Sun', 'FanDuel Sports Indiana', 'MSG Network', 'YES Network', 'CHSN', 'Altitude Sports', 'NBC Sports Boston', 'NBC Sports Bay Area'], note: 'Full RSN & national coverage' },
-      { id: 'spectrum_cable', name: 'Spectrum Cable', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC', 'ESPN', 'NBA_TV', 'NFL_NET'], note: 'Standard cable channels only (Spectrum SportsNet+ is separate)' },
+      { id: 'spectrum_cable', name: 'Spectrum Cable (locals)', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC'], note: 'Select additional channels included in your plan separately' },
+      { id: 'spectrum_espn', name: 'Spectrum · ESPN', cat: 'live', rank: 1, carries: ['ESPN'], note: 'Select only if your plan includes this channel' },
+      { id: 'spectrum_nfl_net', name: 'Spectrum · NFL Network', cat: 'live', rank: 1, carries: ['NFL_NET'], note: 'Select only if your plan includes this channel' },
+      { id: 'spectrum_nba_tv', name: 'Spectrum · NBA TV', cat: 'live', rank: 1, carries: ['NBA_TV'], note: 'Select only if your plan includes this channel' },
       { id: 'sling', name: 'Sling Orange + Blue', cat: 'live', rank: 2, carries: ['FOX', 'NBC', 'ESPN', 'NBA_TV', 'NFL_NET'], note: 'NO CBS affiliate; FOX/NBC select markets only' },
       { id: 'ota_antenna', name: 'HD Antenna (OTA)', cat: 'live', rank: 1, carries: ['CBS', 'FOX', 'NBC', 'ABC'], note: 'Free local affiliates only' },
 
@@ -367,7 +370,8 @@
       { id: 'peacock', name: 'Peacock', cat: 'stream', rank: 2, carries: ['PEACOCK', 'NBC', 'NBCSN'], note: 'NBC SNF + Peacock NBA Monday & NBC NBA' },
       { id: 'paramount_plus', name: 'Paramount+', cat: 'stream', rank: 2, carries: ['CBS_LOCAL'], note: 'Local CBS affiliate feed ONLY' },
       { id: 'fox_one', name: 'FOX One', cat: 'stream', rank: 2, carries: ['FOX_LOCAL'], note: 'Local FOX affiliate feed ONLY' },
-      { id: 'espn_unlimited', name: 'ESPN Unlimited / +', cat: 'stream', rank: 2, carries: ['ESPN', 'ABC'], note: 'All ESPN & ABC NBA/NFL games' },
+      { id: 'espn_unlimited', name: 'ESPN Unlimited', cat: 'stream', rank: 2, carries: ['ESPN_PLUS', 'ESPN', 'ABC'], note: 'All ESPN & ABC NBA/NFL games' },
+      { id: 'espn_plus', name: 'ESPN+', cat: 'stream', rank: 2, carries: ['ESPN_PLUS'], note: 'Only games listed on ESPN+' },
       { id: 'netflix', name: 'Netflix', cat: 'stream', rank: 2, carries: ['NETFLIX'], note: 'NFL Christmas & special holiday games' },
       { id: 'sunday_ticket', name: 'NFL Sunday Ticket', cat: 'stream', rank: 3, carries: ['SUNDAY_TICKET'], note: 'Out-of-market Sun afternoon CBS/FOX ONLY' },
       { id: 'nfl_plus', name: 'NFL+', cat: 'stream', rank: 4, carries: ['NFL_PLUS'], note: 'Local & primetime on mobile/tablet ONLY' },
@@ -665,7 +669,12 @@
       const awayTeam = TEAM_MAP[game.away];
       const homeTeam = TEAM_MAP[game.home];
       const ownedProviders = PROVIDERS.filter(p => activeSet.has(p.id));
-
+      const listed = new Set((game.broadcastNames || []).flatMap(name =>
+        name.toUpperCase().replace(/ESPN\s*(?:PLUS|\+)/g, 'ESPN_PLUS').split(/[^A-Z0-9_]+/)));
+      const espnChannels = ['ABC', 'ESPN', 'ESPN_PLUS'].filter(code => listed.has(code));
+      const espnLabel = code => code === 'ABC' ? 'ABC (' + market.affiliates.ABC + ')' : code === 'ESPN_PLUS' ? 'ESPN+' : code;
+      const matchingChannel = p => espnChannels.find(code => providerHasChannel(p, code));
+      const missingESPN = espnChannels.map(espnLabel).join(' or ') || 'Check broadcast listing';
       const availableWays = []; // { provider, channelLabel, qualityNote, rank }
       const rightsTraps = [];   // { provider, reason }
       const missingUnlocks = [];
@@ -771,18 +780,18 @@
           if (availableWays.length === 0) missingUnlocks.push('Peacock, HD Antenna (NBC), or a Live TV bundle');
         } else if (game.windowType === 'NATIONAL_ESPN_ABC') {
           for (const p of ownedProviders) {
-            if (providerHasChannel(p, 'ESPN') || providerHasChannel(p, 'ABC')) {
+            if (matchingChannel(p)) {
               availableWays.push({
                 provider: p,
-                channelLabel: `ESPN / ABC (${market.affiliates.ABC})`,
-                qualityNote: 'National Monday Night Football',
+                channelLabel: espnLabel(matchingChannel(p)),
+                qualityNote: 'National broadcast',
                 rank: p.rank
               });
             } else if (p.id === 'nfl_plus') {
               availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Primetime mobile stream', rank: 4 });
             }
           }
-          if (availableWays.length === 0) missingUnlocks.push('ESPN Unlimited, HD Antenna (ABC), or a Live TV bundle');
+          if (!availableWays.length) missingUnlocks.push(missingESPN);
         } else if (game.windowType === 'NATIONAL_FOX') {
           for (const p of ownedProviders) {
             if (providerHasChannel(p, 'FOX') || providerHasChannel(p, 'FOX_LOCAL')) {
@@ -812,13 +821,15 @@
           for (const p of ownedProviders) {
             if (providerHasChannel(p, 'NFL_NET')) {
               availableWays.push({ provider: p, channelLabel: 'NFL Network', qualityNote: 'National NFL Network broadcast', rank: p.rank });
+            } else if (matchingChannel(p)) {
+              availableWays.push({provider:p, channelLabel:espnLabel(matchingChannel(p)), qualityNote:'Simulcast', rank:p.rank});
             } else if (p.id === 'nfl_plus') {
               availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
             } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || providerHasChannel(p, 'CBS') || providerHasChannel(p, 'FOX'))) {
               availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market simulcast', rank: 1 });
             }
           }
-          if (availableWays.length === 0) missingUnlocks.push('NFL Network (YouTube TV, Hulu, Fubo, DirecTV, Sling) or NFL+');
+          if (!availableWays.length) missingUnlocks.push(['NFL Network', ...espnChannels.map(espnLabel), 'NFL+'].join(' or '));
         }
       } else {
         // NBA EVALUATION
@@ -896,8 +907,8 @@
           for (const p of ownedProviders) {
             if (nat === 'PRIME' && p.id === 'prime_video') {
               availableWays.push({ provider: p, channelLabel: 'Prime Video', qualityNote: 'National NBA stream', rank: 1 });
-            } else if (nat === 'ESPN' && providerHasChannel(p, 'ESPN')) {
-              availableWays.push({ provider: p, channelLabel: 'ESPN', qualityNote: 'National cable broadcast', rank: 1 });
+            } else if (nat === 'ESPN' && matchingChannel(p)) {
+              availableWays.push({ provider: p, channelLabel: espnLabel(matchingChannel(p)), qualityNote: 'National cable broadcast', rank: 1 });
             } else if (nat === 'NBC' && (providerHasChannel(p, 'NBC') || p.id === 'peacock')) {
               availableWays.push({
                 provider: p,
@@ -915,21 +926,21 @@
             }
           }
           if (availableWays.length === 0) {
-            missingUnlocks.push(nat === 'PRIME' ? 'Amazon Prime Video' : nat === 'NBC' ? 'NBC (Antenna/Live TV) or Peacock' : 'ESPN');
+            missingUnlocks.push(nat === 'PRIME' ? 'Amazon Prime Video' : nat === 'NBC' ? 'NBC (Antenna/Live TV) or Peacock' : missingESPN);
           }
         } else if (game.windowType === 'NBA_NATIONAL_EXCLUSIVE') {
           const nat = game.nationalNetwork;
           for (const p of ownedProviders) {
             if (nat === 'PRIME' && p.id === 'prime_video') {
               availableWays.push({ provider: p, channelLabel: 'Prime Video (Exclusive)', qualityNote: 'National NBA stream', rank: 1 });
-            } else if (nat === 'ABC_ESPN' && (providerHasChannel(p, 'ABC') || providerHasChannel(p, 'ESPN'))) {
-              availableWays.push({ provider: p, channelLabel: `ABC (${market.affiliates.ABC}) / ESPN`, qualityNote: 'National broadcast', rank: p.rank });
+            } else if (nat === 'ABC_ESPN' && matchingChannel(p)) {
+              availableWays.push({ provider: p, channelLabel: espnLabel(matchingChannel(p)), qualityNote: 'National broadcast', rank: p.rank });
             } else if (p.id === 'nba_league_pass') {
               rightsTraps.push({ provider: p, reason: `National exclusive games are blacked out on NBA League Pass.` });
             }
           }
           if (availableWays.length === 0) {
-            missingUnlocks.push(nat === 'PRIME' ? 'Amazon Prime Video' : 'ABC (Antenna/Live TV) or ESPN');
+            missingUnlocks.push(nat === 'PRIME' ? 'Amazon Prime Video' : missingESPN);
           }
         } else if (game.windowType === 'NBA_PEACOCK_EXCLUSIVE') {
           for (const p of ownedProviders) {
