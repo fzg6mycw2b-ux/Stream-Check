@@ -675,6 +675,8 @@
       const espnLabel = code => code === 'ABC' ? 'ABC (' + market.affiliates.ABC + ')' : code === 'ESPN_PLUS' ? 'ESPN+' : code;
       const matchingChannel = p => espnChannels.find(code => providerHasChannel(p, code));
       const missingESPN = espnChannels.map(espnLabel).join(' or ') || 'Check broadcast listing';
+      // Only live TV options contribute to verdicts, counts and calendar colors.
+      let mobileAvailable = false;
       const availableWays = []; // { provider, channelLabel, qualityNote, rank }
       const rightsTraps = [];   // { provider, reason }
       const missingUnlocks = [];
@@ -704,12 +706,7 @@
                   rank: p.rank
                 });
               } else if (p.id === 'nfl_plus') {
-                availableWays.push({
-                  provider: p,
-                  channelLabel: 'NFL+ (Mobile/Tablet)',
-                  qualityNote: 'Phone/tablet only (no TV casting)',
-                  rank: 4
-                });
+                mobileAvailable = true;
               } else if (p.id === 'sunday_ticket') {
                 rightsTraps.push({
                   provider: p,
@@ -749,7 +746,7 @@
             uncertain = true;
             for (const p of ownedProviders) {
               if (providerHasChannel(p, net) || providerHasChannel(p, localStreamCode)) missingUnlocks.push(`${p.name} — ${net} (${affiliateName}) if carried locally`);
-              else if (p.id === 'nfl_plus') missingUnlocks.push('NFL+ (phone/tablet) if carried locally');
+
               else if (p.id === 'sunday_ticket') missingUnlocks.push('NFL Sunday Ticket if not carried locally');
             }
           }
@@ -758,7 +755,7 @@
             if (p.id === 'prime_video') {
               availableWays.push({ provider: p, channelLabel: 'Prime Video (Exclusive)', qualityNote: 'National HDR stream', rank: 1 });
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Primetime mobile stream', rank: 4 });
+              mobileAvailable = true;
             } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || p.id === 'youtube_tv' || p.id === 'spectrum_cable')) {
               availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market TNF simulcast', rank: 1 });
             }
@@ -774,7 +771,7 @@
                 rank: p.rank
               });
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Primetime mobile stream', rank: 4 });
+              mobileAvailable = true;
             }
           }
           if (availableWays.length === 0) missingUnlocks.push('Peacock, HD Antenna (NBC), or a Live TV bundle');
@@ -788,7 +785,7 @@
                 rank: p.rank
               });
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Primetime mobile stream', rank: 4 });
+              mobileAvailable = true;
             }
           }
           if (!availableWays.length) missingUnlocks.push(missingESPN);
@@ -802,7 +799,7 @@
                 rank: p.rank
               });
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
+              mobileAvailable = true;
             }
           }
           if (availableWays.length === 0) missingUnlocks.push('FOX One, HD Antenna (FOX), or a Live TV bundle');
@@ -811,7 +808,7 @@
             if (providerHasChannel(p, 'NETFLIX')) {
               availableWays.push({ provider: p, channelLabel: 'Netflix (Exclusive)', qualityNote: 'National holiday stream', rank: 1 });
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
+              mobileAvailable = true;
             } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || providerHasChannel(p, 'CBS') || providerHasChannel(p, 'FOX'))) {
               availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market simulcast', rank: 1 });
             }
@@ -824,12 +821,12 @@
             } else if (matchingChannel(p)) {
               availableWays.push({provider:p, channelLabel:espnLabel(matchingChannel(p)), qualityNote:'Simulcast', rank:p.rank});
             } else if (p.id === 'nfl_plus') {
-              availableWays.push({ provider: p, channelLabel: 'NFL+ (Mobile/Tablet)', qualityNote: 'Mobile stream', rank: 4 });
+              mobileAvailable = true;
             } else if (isHomeOrAwayLocal && (p.id === 'ota_antenna' || providerHasChannel(p, 'CBS') || providerHasChannel(p, 'FOX'))) {
               availableWays.push({ provider: p, channelLabel: `Local OTA (${market.affiliates.CBS}/${market.affiliates.FOX})`, qualityNote: 'Local market simulcast', rank: 1 });
             }
           }
-          if (!availableWays.length) missingUnlocks.push(['NFL Network', ...espnChannels.map(espnLabel), 'NFL+'].join(' or '));
+          if (!availableWays.length) missingUnlocks.push(['NFL Network', ...espnChannels.map(espnLabel)].join(' or '));
         }
       } else {
         // NBA EVALUATION
@@ -969,6 +966,8 @@
       availableWays.sort((a, b) => a.rank - b.rank);
 
       return {
+        mobileAvailable,
+        showReplayNote: game.league === 'NFL' && activeSet.has('nfl_plus'),
         ideal: availableWays[0] || null,
         alternates: availableWays.slice(1),
         rightsTraps,
@@ -1571,7 +1570,7 @@
       const pct = n => totalCount ? (100*n/totalCount) : 0;
       document.getElementById('summaryStrip').innerHTML =
         '<div class="sc-summary-top"><strong>Availability at a glance</strong><span>'+totalCount+' games checked</span></div>'+
-        '<div class="sc-stats"><div class="sc-stat"><b style="color:var(--green)">'+watchableCount+'</b><span>Watchable</span></div>'+
+        '<div class="sc-stats"><div class="sc-stat"><b style="color:var(--green)">'+watchableCount+'</b><span>Live on TV</span></div>'+
         '<div class="sc-stat"><b style="color:var(--red)">'+buffCount+'</b><span>Unavailable</span></div>'+
         '<div class="sc-stat"><b style="color:var(--amber)">'+unknownCount+'</b><span>Pending / unverified</span></div></div>'+
         '<div class="sc-bar" aria-hidden="true"><span style="width:'+pct(watchableCount)+'%;background:var(--green)"></span><span style="width:'+pct(buffCount)+'%;background:var(--red)"></span><span style="width:'+pct(unknownCount)+'%;background:var(--amber)"></span></div>'+
@@ -1622,13 +1621,15 @@
             '<strong>Awaiting confirmation</strong><p>'+(regionalGame(game)?'Local coverage has not been confirmed yet.':'The league has not finalized the TV assignment yet.')+'</p>'+
             (res.missingUnlocks.length?'<p>Possible options: '+res.missingUnlocks.map(e).join(' · ')+'</p>':'')+'</div>';
         }else if(res.isBuff){
-          verdict='<div class="sc-verdict sc-no">'+label('circle-x','Unavailable on your setup')+'<strong>No matching service</strong><p>None of your selected services carry this game on the known broadcast.</p>'+
-            (res.missingUnlocks.length?'<p>To watch: '+res.missingUnlocks.map(e).join(' or ')+'</p>':'')+'</div>';
+          verdict='<div class="sc-verdict sc-no">'+label('circle-x','Live TV')+'<strong>No live TV match</strong><p>Your selected TV services don’t match the listed broadcast.</p>'+
+            (res.missingUnlocks.length?'<p>Live TV options: '+res.missingUnlocks.map(e).join(' or ')+'</p>':'')+'</div>';
         }else{
-          verdict='<div class="sc-verdict sc-yes">'+label('circle-check','Watchable · Best option')+'<strong>'+e(res.ideal.provider.name)+'</strong><div class="sc-channel">'+e(res.ideal.channelLabel)+'</div><div class="sc-quality">'+e(res.ideal.qualityNote)+'</div>'+
+          verdict='<div class="sc-verdict sc-yes">'+label('circle-check','Watchable · Live TV')+'<strong>'+e(res.ideal.provider.name)+'</strong><div class="sc-channel">'+e(res.ideal.channelLabel)+'</div><div class="sc-quality">'+e(res.ideal.qualityNote)+'</div>'+
             (res.alternates.length?'<p>Also available: '+res.alternates.map(a=>e(a.provider.name)+' ('+e(a.channelLabel)+')').join(' · ')+'</p>':'')+'</div>';
         }
         const details=[];
+        if(res.mobileAvailable)details.push('<div class="sc-detail-item"><strong>Live on mobile</strong>NFL+ on phone or tablet</div>');
+        if(res.showReplayNote)details.push('<div class="sc-detail-item"><strong>After the game</strong>Full replay with NFL+ Premium</div>');
         if(regionalGame(game)&&res.coverage)details.push(renderCoverageDetails(game,res));
         if(res.rightsTraps.length)details.push('<div class="sc-detail-item"><strong>Rights-holder conflicts</strong><ul>'+res.rightsTraps.map(t=>'<li><b>'+e(t.provider.name)+':</b> '+e(t.reason)+'</li>').join('')+'</ul></div>');
         if(game.scheduleConflicts?.length)details.push('<div class="sc-detail-item"><strong>Schedule overlap — not a blackout</strong><ul>'+game.scheduleConflicts.map(c=>'<li><b>'+e(c.label)+':</b> '+e(c.detail)+'</li>').join('')+'</ul></div>');
