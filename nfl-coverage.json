@@ -1,102 +1,7 @@
 {
   "days": {
-    "2026-12-20": {
-      "fetchedAt": "2026-12-22T01:19:51.086024+00:00",
-      "rows": [
-        {
-          "away": "CIN",
-          "dayKey": "2026-12-20",
-          "home": "CAR",
-          "markets": [
-            "la",
-            "cincinnati",
-            "dallas",
-            "boston",
-            "denver",
-            "san_francisco"
-          ],
-          "minute": 780,
-          "network": "FOX"
-        },
-        {
-          "away": "MIA",
-          "dayKey": "2026-12-20",
-          "home": "GB",
-          "markets": [
-            "chicago",
-            "miami"
-          ],
-          "minute": 780,
-          "network": "FOX"
-        },
-        {
-          "away": "NYJ",
-          "dayKey": "2026-12-20",
-          "home": "ARI",
-          "markets": [
-            "new_york"
-          ],
-          "minute": 965,
-          "network": "FOX"
-        },
-        {
-          "away": "CLE",
-          "dayKey": "2026-12-20",
-          "home": "NYG",
-          "markets": [
-            "la",
-            "new_york",
-            "chicago",
-            "dallas",
-            "boston",
-            "miami",
-            "denver",
-            "san_francisco"
-          ],
-          "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "BAL",
-          "dayKey": "2026-12-20",
-          "home": "PIT",
-          "markets": [
-            "cincinnati"
-          ],
-          "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "DAL",
-          "dayKey": "2026-12-20",
-          "home": "LAR",
-          "markets": [
-            "la",
-            "cincinnati",
-            "new_york",
-            "chicago",
-            "dallas",
-            "boston",
-            "miami",
-            "san_francisco"
-          ],
-          "minute": 985,
-          "network": "CBS"
-        },
-        {
-          "away": "DEN",
-          "dayKey": "2026-12-20",
-          "home": "LV",
-          "markets": [
-            "denver"
-          ],
-          "minute": 985,
-          "network": "CBS"
-        }
-      ]
-    },
     "2026-12-27": {
-      "fetchedAt": "2026-12-28T19:05:39.469294+00:00",
+      "fetchedAt": "2026-12-29T02:02:46.111672+00:00",
       "rows": [
         {
           "away": "CAR",
@@ -182,7 +87,7 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-28T19:05:39.469294+00:00",
+      "fetchedAt": "2026-12-29T02:02:46.111672+00:00",
       "rows": [
         {
           "away": "NYG",
