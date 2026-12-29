@@ -87,7 +87,7 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-29T02:02:46.111672+00:00",
+      "fetchedAt": "2026-12-29T07:36:10.705638+00:00",
       "rows": [
         {
           "away": "NYG",
@@ -97,7 +97,6 @@
             "new_york",
             "chicago",
             "dallas",
-            "boston",
             "miami",
             "denver",
             "san_francisco"
@@ -110,7 +109,8 @@
           "dayKey": "2027-01-03",
           "home": "CLE",
           "markets": [
-            "cincinnati"
+            "cincinnati",
+            "boston"
           ],
           "minute": 780,
           "network": "FOX"
