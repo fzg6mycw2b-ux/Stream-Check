@@ -87,7 +87,7 @@
       ]
     },
     "2027-01-03": {
-      "fetchedAt": "2026-12-29T19:09:17.671300+00:00",
+      "fetchedAt": "2026-12-30T01:17:39.761913+00:00",
       "rows": [
         {
           "away": "NYG",
@@ -157,6 +157,7 @@
           "dayKey": "2027-01-03",
           "home": "CAR",
           "markets": [
+            "la",
             "dallas",
             "san_francisco"
           ],
@@ -194,16 +195,6 @@
             "denver"
           ],
           "minute": 780,
-          "network": "CBS"
-        },
-        {
-          "away": "LV",
-          "dayKey": "2027-01-03",
-          "home": "ARI",
-          "markets": [
-            "la"
-          ],
-          "minute": 965,
           "network": "CBS"
         }
       ]
