@@ -473,7 +473,7 @@
       syncStatus: 'idle', // 'idle' | 'syncing' | 'live' | 'cached' | 'offline'
       lastSyncedAt: null,
       lastSyncError: null,
-      liveGames: [], // All deduplicated NFL & NBA games fetched for today + next 14 days
+      liveGames: [], // All deduplicated NFL & NBA games fetched for this month and next
       scheduleSnapshot: {}, // gameKey -> { utc, windowType, rightsNetwork, nationalNetwork, statusState }
       detectedChanges: [], // [{ gameKey, summary }]
       bannerDismissed: false
@@ -1027,28 +1027,14 @@
 
     const VISIBILITY_STALE_MS = 15 * 60 * 1000; // 15 minutes
 
-    function getTargetMonthStrings() {
-      const now = new Date();
-      const curY = now.getFullYear();
-      const curM = now.getMonth() + 1;
-      const nextDate = new Date(curY, now.getMonth() + 1, 1);
-      const nextY = nextDate.getFullYear();
-      const nextM = nextDate.getMonth() + 1;
-      return [
-        `${curY}${String(curM).padStart(2, '0')}`,
-        `${nextY}${String(nextM).padStart(2, '0')}`
-      ];
-    }
-
-    function getNext14DateStrings() {
+    // Keep the current and following month through the last day, even across New Year.
+    function scheduleDates(now = new Date()) {
       const dates = [];
-      const now = new Date();
-      for (let i = 0; i <= 14; i++) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        dates.push(`${y}${m}${day}`);
+      const end = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      for (; day < end; day.setDate(day.getDate() + 1)) {
+        dates.push(String(day.getFullYear()) + String(day.getMonth() + 1).padStart(2, '0') +
+          String(day.getDate()).padStart(2, '0'));
       }
       return dates;
     }
@@ -1318,36 +1304,53 @@
       state.lastSyncError = null;
       renderSyncUI();
 
-      const months = getTargetMonthStrings();
-      const dates = getNext14DateStrings();
+      const dates = scheduleDates();
+      const limit = 200;
       const leagues = [
         { league: 'NFL', sportPath: 'football/nfl' },
         { league: 'NBA', sportPath: 'basketball/nba' }
       ];
 
       const fetchScoreboardParam = async (league, sportPath, dateParam) => {
-        const url = `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/scoreboard?dates=${dateParam}&limit=200`;
+        const url = `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/scoreboard?dates=${dateParam}&limit=${limit}`;
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 9000);
         try {
           const resp = await fetch(url, { cache: 'no-store', signal: controller.signal });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const json = await resp.json();
-          return parseScoreboardJson(league, json);
+          if (!Array.isArray(json?.events)) throw new Error('Invalid schedule response');
+          return json;
         } finally {
           clearTimeout(timeoutId);
         }
       };
 
       const fetchLeague = async ({ league, sportPath }) => {
-        // Try YYYYMM monthly fetch first; fall back to YYYYMMDD daily dates if monthly returns empty or errors
-        try {
-          const monthlyResults = await Promise.all(months.map(m => fetchScoreboardParam(league, sportPath, m)));
-          const flat = monthlyResults.flat();
-          if (flat.length > 0) return flat;
-        } catch (_) {}
-        const dailyResults = await Promise.all(dates.map(d => fetchScoreboardParam(league, sportPath, d)));
-        return dailyResults.flat();
+        // Eight NBA dates can have at most 120 regular games. NFL weeks are sparser.
+        const span = league === 'NBA' ? 8 : 28;
+        async function loadRange(days) {
+          const param = days.length === 1 ? days[0] : days[0] + '-' + days[days.length - 1];
+          let data;
+          try {
+            data = await fetchScoreboardParam(league, sportPath, param);
+          } catch (error) {
+            if (days.length === 1) throw error;
+            // Retry only the failed window. Never replace the cache with a partial sync.
+            return (await Promise.all(days.map(day => loadRange([day])))).flat();
+          }
+          if (data.events.length >= limit || Number(data.count) > data.events.length) {
+            if (days.length === 1) throw new Error('Incomplete daily schedule');
+            const mid = Math.ceil(days.length / 2);
+            return (await Promise.all([loadRange(days.slice(0, mid)), loadRange(days.slice(mid))])).flat();
+          }
+          return parseScoreboardJson(league, data);
+        }
+        const requests = [];
+        for (let i = 0; i < dates.length; i += span) {
+          requests.push(loadRange(dates.slice(i, i + span)));
+        }
+        return (await Promise.all(requests)).flat();
       };
 
       try {
@@ -1592,7 +1595,7 @@
               ? 'Fetching live 14-day schedule from ESPN...'
               : (state.syncStatus === 'offline'
                 ? `Could not load live schedule (${state.lastSyncError || 'network error'}). Tap Sync Now to retry.`
-                : 'No upcoming games scheduled for this team in the next 14 days.')}
+                : 'No upcoming games scheduled for this team through the end of next month.')}
           </div>
         `;
         return;
